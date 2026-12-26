@@ -150,7 +150,7 @@ object AdaptivePolicy {
         /** True when even sub-micro cannot budget under the window. */
         val scrollFallback: Boolean = false,
         /**
-         * Persian line boxes: Vazirmatn measures 1.5625em
+         * Persian line boxes: Vazir measures 1.5625em
          * against the Latin assumption, about a third
          * taller per line. Budget terms below grow so
          * Persian rows are paid for in the tier instead

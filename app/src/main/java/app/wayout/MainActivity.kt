@@ -167,43 +167,44 @@ import kotlin.math.roundToLong
  * only under the Material You accent), so every surface,
  * sheets and panels included, reads the same palette.
  * Persian is RTL by locale direction on every window root,
- * with Vazirmatn; Latin jargon runs stay LTR inside it.
+ * with Vazir; Latin jargon runs stay LTR inside it.
  * Background work here (ticker, polls, prewarm) is light and
  * stops with the activity: live traffic outranks decor.
  */
 
 class MainActivity : Activity() {
     private lateinit var palette: DesignTokens.Palette
-    // Rajdhani, Asha's display font: headings, labels, metrics.
+    // Outfit, the Latin display font: headings, labels, metrics.
     // Body prose stays platform sans for legibility. In Persian
-    // the same display spots take Vazirmatn (user order
-    // 2026-12-13): Rajdhani has no Persian glyphs, and mixing
-    // fallback Persian into Rajdhani Latin reads broken. The
-    // wordmark keeps Rajdhani through wordmarkFont below.
-    // Display face per language: Persian Vazirmatn, Chinese
-    // and Russian the platform sans bold (Rajdhani carries no
+    // the same display spots take Vazir (user order 2026-12-27,
+    // replacing Vazirmatn of 2026-12-13): Outfit has no Persian
+    // glyphs, and mixing fallback Persian into Outfit Latin reads
+    // broken. The wordmark keeps Outfit through wordmarkFont
+    // below.
+    // Display face per language: Persian Vazir, Chinese
+    // and Russian the platform sans bold (Outfit carries no
     // CJK or Cyrillic glyphs, fallback mixing reads broken),
-    // English Rajdhani.
-    private val rajdhaniBold: Typeface by lazy {
+    // English Outfit.
+    private val displayBold: Typeface by lazy {
         when {
-            L10n.isFa -> resources.getFont(R.font.vazirmatn_bold)
+            L10n.isFa -> resources.getFont(R.font.vazir_bold)
             L10n.usesPlatformSans -> Typeface.DEFAULT_BOLD
-            else -> resources.getFont(R.font.rajdhani_bold)
+            else -> resources.getFont(R.font.outfit_bold)
         }
     }
-    private val rajdhaniSemiBold: Typeface by lazy {
+    private val displaySemiBold: Typeface by lazy {
         when {
-            L10n.isFa -> resources.getFont(R.font.vazirmatn_medium)
+            L10n.isFa -> resources.getFont(R.font.vazir_medium)
             L10n.usesPlatformSans -> Typeface.DEFAULT_BOLD
-            else -> resources.getFont(R.font.rajdhani_semibold)
+            else -> resources.getFont(R.font.outfit_semibold)
         }
     }
-    private val wordmarkFont: Typeface by lazy { resources.getFont(R.font.rajdhani_bold) }
+    private val wordmarkFont: Typeface by lazy { resources.getFont(R.font.outfit_bold) }
     // Text fields wear the body font of the app language. The
     // password variation otherwise falls back to a platform
     // face and forces its hint left in Persian.
     private val bodyFont: Typeface by lazy {
-        if (L10n.isFa) resources.getFont(R.font.vazirmatn_regular) else Typeface.DEFAULT
+        if (L10n.isFa) resources.getFont(R.font.vazir_regular) else Typeface.DEFAULT
     }
 
     override fun attachBaseContext(newBase: Context) {
@@ -991,6 +992,41 @@ class MainActivity : Activity() {
     // palette, builds header, key, status card, traffic card and
     // country card for portrait or the two-column wide shape,
     // then restores preserved overlays over the fresh screen.
+
+    /**
+     * The cinematic 15 second splash, over the finished main
+     * screen: a cold launch shows it exactly once, recreation
+     * (rotation, theme, language) and back navigation never
+     * re-show it, and a failure anywhere falls back to the plain
+     * logo card, then to the untouched main screen. Purely a
+     * showcase: it reads no connection state, starts none, and
+     * the main screen beneath is fully live from the first frame.
+     */
+    private fun showSplashOverlay(savedInstanceState: Bundle?) {
+        if (savedInstanceState != null) return
+        if (splashShownThisProcess) return
+        splashShownThisProcess = true
+        val content = findViewById<ViewGroup>(android.R.id.content)
+        val overlay: View = runCatching {
+            SplashView(this).apply {
+                onFinish = { content.removeView(this) }
+            }
+        }.getOrElse {
+            runCatching {
+                SplashFallbackView(this).apply {
+                    onFinish = { content.removeView(this) }
+                }
+            }.getOrNull()
+        } ?: return
+        content.addView(
+            overlay,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+    }
+
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -1463,7 +1499,7 @@ class MainActivity : Activity() {
             // instead of starving the status pill.
             maxWidth = (windowWidthPx() * 0.42f).roundToInt()
             fitText(ts(DesignTokens.Type.Detail))
-            typeface = rajdhaniBold
+            typeface = displayBold
             isAllCaps = false
             setTextColor(palette.onSecondaryContainer)
             minHeight = mainBox()
@@ -1630,7 +1666,7 @@ class MainActivity : Activity() {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             textSize = ts(DesignTokens.Type.Status)
             fitText(ts(DesignTokens.Type.Status))
-            typeface = rajdhaniBold
+            typeface = displayBold
             setTextColor(palette.onSurface)
             setLineSpacing(0f, 1.2f)
             runCatching { fontFeatureSettings = "tnum" }
@@ -1741,7 +1777,7 @@ class MainActivity : Activity() {
             // the gauge beside it never jitters as digits
             // arrive; autosize in a wrap width did nothing.
             minWidth = layoutDp(44)
-            typeface = rajdhaniBold
+            typeface = displayBold
             setTextColor(palette.onSurface)
             runCatching { fontFeatureSettings = "tnum" }
         }
@@ -1832,7 +1868,7 @@ class MainActivity : Activity() {
                 // at the holder edge.
                 fitText(ts(DesignTokens.Type.Label + 1f))
                 gravity = Gravity.CENTER
-                typeface = rajdhaniBold
+                typeface = displayBold
                 letterSpacing = if (L10n.language == L10n.ENGLISH) 0.22f else 0f
                 setTextColor(wordColor)
                 neonShadow(5, wordColor, 140, 65)
@@ -1876,7 +1912,7 @@ class MainActivity : Activity() {
                     text = sign
                     textSize = ts(DesignTokens.Type.Status + 2f)
                     maxLines = 1
-                    typeface = rajdhaniBold
+                    typeface = displayBold
                     setTextColor(color)
                     neonShadow(6, color, 150, 70)
                 })
@@ -1890,7 +1926,7 @@ class MainActivity : Activity() {
                     gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
                     textSize = ts(DesignTokens.Type.Status + 2f)
                     fitText(ts(DesignTokens.Type.Status + 2f))
-                    typeface = rajdhaniBold
+                    typeface = displayBold
                     setTextColor(color)
                     neonShadow(6, color, 150, 70)
                     // Numbers sit a tad right of their sign, the
@@ -2034,7 +2070,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.START
                 textSize = ts(DesignTokens.Type.Label)
                 fitText(ts(DesignTokens.Type.Label))
-                typeface = rajdhaniBold
+                typeface = displayBold
                 setTextColor(countryPalette.onSurfaceVariant)
             },
             LinearLayout.LayoutParams(
@@ -2077,7 +2113,7 @@ class MainActivity : Activity() {
         // transparent navigation bar. On a narrow window or at
         // a large font scale the sentence shrinks a little
         // instead of wrapping or pushing the flag off the row.
-        val footerText = L10n.t("Made with love ♥️ in Iran")
+        val footerText = L10n.t("Created by the Silan Studio Team 🦁")
         val footer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -2477,6 +2513,12 @@ class MainActivity : Activity() {
         localeTextDirection(mainOuter)
         setContentView(mainOuter)
         mainOuter.requestApplyInsets()
+        // The cinematic splash: once per process launch, over the
+        // finished main screen, removed by its own timeline (a
+        // uniform 15 second ramp, a hold, a fade). Purely a
+        // showcase; it reads no connection state and starts none,
+        // and recreation or navigation never re-shows it.
+        showSplashOverlay(savedInstanceState)
         // A blocking announcement fetched in an earlier
         // session stands ready from the persisted cache
         // before this screen can be tapped: power reads the
@@ -3281,7 +3323,7 @@ class MainActivity : Activity() {
         // Nothing else.
         private val peakPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = peakColor
-            typeface = rajdhaniBold
+            typeface = displayBold
             letterSpacing = if (L10n.language == L10n.ENGLISH) 0.04f else 0f
             setShadowLayer(
                 dp(AdaptivePolicy.shadowRadiusDp(6, densityDpi)).toFloat(), 0f, 0f,
@@ -6460,7 +6502,7 @@ class MainActivity : Activity() {
             guideCard.addView(TextView(this).apply {
                 text = L10n.t(status)
                 textSize = DesignTokens.Type.Detail
-                typeface = rajdhaniSemiBold
+                typeface = displaySemiBold
                 setTextColor(
                     if (address != null && phase == Engine.Phase.CONNECTED) {
                         palette.primary
@@ -6639,7 +6681,7 @@ class MainActivity : Activity() {
             text = L10n.t(title)
             gravity = Gravity.START
             textSize = DesignTokens.Type.Body
-            typeface = rajdhaniSemiBold
+            typeface = displaySemiBold
             setTextColor(palette.onSurface)
         })
         texts.addView(TextView(this).apply {
@@ -6708,7 +6750,7 @@ class MainActivity : Activity() {
             this.text = L10n.t(text)
             gravity = Gravity.START
             textSize = DesignTokens.Type.Label
-            typeface = rajdhaniBold
+            typeface = displayBold
             letterSpacing = if (L10n.language == L10n.ENGLISH) 0.12f else 0f
             setTextColor(palette.primary)
             setPaddingRelative(dp(2), 0, 0, dp(8))
@@ -6958,7 +7000,7 @@ class MainActivity : Activity() {
             text = L10n.t("Support Me")
             gravity = Gravity.START
             textSize = DesignTokens.Type.SheetTitle
-            typeface = rajdhaniBold
+            typeface = displayBold
             setTextColor(card.onCardColor)
         })
         texts.addView(TextView(this).apply {
@@ -7075,7 +7117,7 @@ class MainActivity : Activity() {
                     text = L10n.t("Donation addresses are coming soon.")
                     gravity = Gravity.CENTER
                     textSize = DesignTokens.Type.Body
-                    typeface = rajdhaniSemiBold
+                    typeface = displaySemiBold
                     setTextColor(palette.onSecondaryContainer)
                 },
                 LinearLayout.LayoutParams(
@@ -7146,7 +7188,7 @@ class MainActivity : Activity() {
                 text = entry.coin
                 gravity = Gravity.START
                 textSize = DesignTokens.Type.Body
-                typeface = rajdhaniBold
+                typeface = displayBold
                 setTextColor(palette.onSurface)
             },
             LinearLayout.LayoutParams(
@@ -7157,7 +7199,7 @@ class MainActivity : Activity() {
             text = entry.network
             gravity = Gravity.CENTER
             textSize = DesignTokens.Type.Detail
-            typeface = rajdhaniSemiBold
+            typeface = displaySemiBold
             setTextColor(palette.onPrimaryContainer)
             background = rounded(
                 palette.primaryContainer, DesignTokens.Radius.Full,
@@ -7188,7 +7230,7 @@ class MainActivity : Activity() {
             text = L10n.t("Copy address")
             textSize = DesignTokens.Type.Body
             fitText(DesignTokens.Type.Body)
-            typeface = rajdhaniBold
+            typeface = displayBold
             isAllCaps = false
             minHeight = dp(DesignTokens.Component.MinTouchDp)
             minWidth = 0
@@ -7823,7 +7865,7 @@ class MainActivity : Activity() {
                 title
             }
             textSize = DesignTokens.Type.SheetTitle
-            typeface = rajdhaniBold
+            typeface = displayBold
             // On the flowing glow, onPrimary is the readable
             // color in every theme; the surface text colors
             // would vanish into the gradient.
@@ -7864,7 +7906,7 @@ class MainActivity : Activity() {
             text = dismissLabel
             textSize = DesignTokens.Type.Body
             fitText(DesignTokens.Type.Body)
-            typeface = rajdhaniBold
+            typeface = displayBold
             isAllCaps = false
             minHeight = dp(DesignTokens.Component.MinTouchDp)
             minWidth = 0
@@ -7901,7 +7943,7 @@ class MainActivity : Activity() {
                 }
                 textSize = DesignTokens.Type.Body
                 fitText(DesignTokens.Type.Body)
-                typeface = rajdhaniBold
+                typeface = displayBold
                 isAllCaps = false
                 setTextColor(palette.onSurface)
                 minHeight = dp(DesignTokens.Component.MinTouchDp)
@@ -8057,7 +8099,7 @@ class MainActivity : Activity() {
      * which is the same first run of the notice itself. The one
      * button wears the filled primary shape (Download, Start
      * Test) and sits centered, palette colors in every theme,
-     * rajdhaniBold carrying Vazirmatn in Persian. Scrim and back
+     * displayBold carrying Vazir in Persian. Scrim and back
      * dismiss through the panel's own road, same as settings.
      */
     private fun maybeShowFirstRunNotice(forceRestore: Boolean = false) {
@@ -8096,7 +8138,7 @@ class MainActivity : Activity() {
             text = L10n.t("Got it")
             textSize = DesignTokens.Type.Body
             fitText(DesignTokens.Type.Body)
-            typeface = rajdhaniBold
+            typeface = displayBold
             isAllCaps = false
             setTextColor(palette.onPrimary)
             minHeight = dp(DesignTokens.Component.MinTouchDp)
@@ -8150,7 +8192,7 @@ class MainActivity : Activity() {
             TextView(this).apply {
                 text = "v${info.version}"
                 textSize = DesignTokens.Type.Detail
-                typeface = rajdhaniBold
+                typeface = displayBold
                 setTextColor(palette.onPrimaryContainer)
                 gravity = Gravity.CENTER
                 textAlignment = View.TEXT_ALIGNMENT_CENTER
@@ -8197,7 +8239,7 @@ class MainActivity : Activity() {
         // Later is the tonal secondaryContainer button (Next
         // exit's shape), Download is the filled primary button
         // (Start Test, Check now). Palette colors carry every
-        // theme; rajdhaniBold carries Vazirmatn in Persian, so
+        // theme; displayBold carries Vazir in Persian, so
         // both languages stay themed. Equal weights share the
         // footer width, so a narrow split window squeezes
         // both buttons instead of clipping one off the edge,
@@ -8209,7 +8251,7 @@ class MainActivity : Activity() {
         val laterButton = Button(this).apply {
             text = L10n.t("Later")
             textSize = DesignTokens.Type.Body
-            typeface = rajdhaniBold
+            typeface = displayBold
             isAllCaps = false
             setTextColor(palette.onSecondaryContainer)
             minHeight = dp(DesignTokens.Component.MinTouchDp)
@@ -8241,7 +8283,7 @@ class MainActivity : Activity() {
         val downloadButton = Button(this).apply {
             text = L10n.t(if (info.apkUrl.isNotEmpty()) "Download" else "Open release")
             textSize = DesignTokens.Type.Body
-            typeface = rajdhaniBold
+            typeface = displayBold
             isAllCaps = false
             setTextColor(palette.onPrimary)
             minHeight = dp(DesignTokens.Component.MinTouchDp)
@@ -8288,7 +8330,7 @@ class MainActivity : Activity() {
      * passes no card at body size: the blocks sit straight in
      * its centered dialogue, headings stay at body size under
      * the plain dialogue title, and the body scrolls inside
-     * the dialogue. rajdhaniBold carries Vazirmatn in Persian,
+     * the dialogue. displayBold carries Vazir in Persian,
      * and the whole block stack flips direction with the
      * language. The caller parses first; the update dialogue
      * only builds the card when a block exists, so a blank
@@ -8341,7 +8383,7 @@ class MainActivity : Activity() {
                         block.level <= 2 -> DesignTokens.Type.SheetTitle
                         else -> DesignTokens.Type.Status
                     }
-                    typeface = rajdhaniBold
+                    typeface = displayBold
                     setTextColor(accentColor)
                     setLinkTextColor(accentColor)
                     movementMethod = LinkMovementMethod.getInstance()
@@ -8417,7 +8459,7 @@ class MainActivity : Activity() {
         row.addView(TextView(this).apply {
             text = marker
             this.textSize = markerSize
-            typeface = rajdhaniBold
+            typeface = displayBold
             setTextColor(accentColor)
             gravity = Gravity.CENTER_HORIZONTAL
             // Sit on the first text line, not above it.
@@ -8960,7 +9002,7 @@ class MainActivity : Activity() {
                 row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 val check = TextView(this@MainActivity).apply {
                     textSize = DesignTokens.Type.Body
-                    typeface = rajdhaniBold
+                    typeface = displayBold
                     setTextColor(palette.primary)
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }
@@ -9022,7 +9064,7 @@ class MainActivity : Activity() {
                     val more = TextView(this@MainActivity).apply {
                         text = L10n.t("Show more apps (${matching.size - end} more)")
                         textSize = DesignTokens.Type.Body
-                        typeface = rajdhaniBold
+                        typeface = displayBold
                         gravity = Gravity.CENTER
                         minHeight = dp(DesignTokens.Component.MinTouchDp)
                         setTextColor(palette.primary)
@@ -9446,7 +9488,7 @@ class MainActivity : Activity() {
                 TextView(this).apply {
                     text = L10n.t(title)
                     textSize = DesignTokens.Type.Body
-                    typeface = rajdhaniBold
+                    typeface = displayBold
                     setTextColor(palette.onSurface)
                     importantForAccessibility =
                         View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -9523,7 +9565,7 @@ class MainActivity : Activity() {
         batteryTexts.addView(TextView(this).apply {
             text = L10n.t("Disable battery optimization")
             textSize = DesignTokens.Type.Body
-            typeface = rajdhaniBold
+            typeface = displayBold
             setTextColor(palette.error)
         })
         batteryTexts.addView(TextView(this).apply {
@@ -9749,7 +9791,7 @@ class MainActivity : Activity() {
         appearanceBody.addView(TextView(this).apply {
             text = L10n.t("Color theme")
             textSize = DesignTokens.Type.Detail
-            typeface = rajdhaniBold
+            typeface = displayBold
             letterSpacing = if (L10n.language == L10n.ENGLISH) 0.08f else 0f
             setTextColor(palette.onSurfaceVariant)
             setPadding(dp(DesignTokens.Space.S1), dp(16), dp(DesignTokens.Space.S1), dp(4))
@@ -10102,7 +10144,7 @@ class MainActivity : Activity() {
                 "exit config.",
         )
         // Share log lives here now, not on the main page: a card
-        // with a Rajdhani label, but an action,
+        // with an Outfit label, but an action,
         // not a staged option. Tapping dismisses the panel and
         // shares at once.
         var armedShareSnapshot: String? = restoredSettings?.armedShareSnapshot
@@ -10207,7 +10249,7 @@ class MainActivity : Activity() {
         shareTexts.addView(TextView(this).apply {
             text = L10n.t("Share log")
             textSize = DesignTokens.Type.Body
-            typeface = rajdhaniBold
+            typeface = displayBold
             setTextColor(palette.onSurface)
         })
         shareTexts.addView(TextView(this).apply {
@@ -10321,7 +10363,7 @@ class MainActivity : Activity() {
         routingBody.addView(TextView(this).apply {
             text = L10n.t("ROUTING DATA")
             textSize = DesignTokens.Type.Label
-            typeface = rajdhaniBold
+            typeface = displayBold
             setTextColor(palette.onSurfaceVariant)
             setPadding(0, dp(DesignTokens.Space.S3), 0, dp(DesignTokens.Space.S1))
         })
@@ -10429,7 +10471,7 @@ class MainActivity : Activity() {
         fun manualLabel(title: String): TextView = TextView(this).apply {
             text = L10n.t(title)
             textSize = DesignTokens.Type.Body
-            typeface = rajdhaniBold
+            typeface = displayBold
             setTextColor(palette.onSurface)
             setPadding(0, dp(DesignTokens.Space.S3), 0, dp(DesignTokens.Space.S1))
         }
@@ -11409,7 +11451,7 @@ class MainActivity : Activity() {
             text = "\u2713"
             gravity = Gravity.CENTER
             textSize = DesignTokens.Type.Body
-            typeface = rajdhaniBold
+            typeface = displayBold
             setTextColor(palette.primary)
             visibility = if (selected) View.VISIBLE else View.GONE
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -11442,7 +11484,7 @@ class MainActivity : Activity() {
             text = L10n.t("Exit country")
             gravity = Gravity.START
             textSize = DesignTokens.Type.SheetTitle
-            typeface = rajdhaniBold
+            typeface = displayBold
             setTextColor(palette.onSurface)
         })
         sheet.addView(TextView(this).apply {
@@ -11838,7 +11880,7 @@ class MainActivity : Activity() {
                 body.addView(TextView(this).apply {
                     text = L10n.t("Removed saved exit. Undo")
                     textSize = DesignTokens.Type.Body
-                    typeface = rajdhaniBold
+                    typeface = displayBold
                     gravity = Gravity.CENTER
                     minHeight = dp(DesignTokens.Component.MinTouchDp)
                     setTextColor(palette.primary)
@@ -11956,7 +11998,7 @@ class MainActivity : Activity() {
         texts.addView(TextView(this).apply {
             text = L10n.t("⭐ Saved exits")
             textSize = DesignTokens.Type.Body
-            typeface = rajdhaniBold
+            typeface = displayBold
             setTextColor(palette.onSurface)
         })
         texts.addView(TextView(this).apply {
@@ -12172,7 +12214,7 @@ class MainActivity : Activity() {
                 val chip = TextView(this).apply {
                     text = label
                     textSize = DesignTokens.Type.Detail
-                    typeface = rajdhaniBold
+                    typeface = displayBold
                     gravity = Gravity.CENTER
                     minHeight = dp(DesignTokens.Component.MinTouchDp)
                     // Wrap to at most two lines, never clip a
@@ -12281,7 +12323,7 @@ class MainActivity : Activity() {
                     row.addView(TextView(this).apply {
                         text = if (armed) L10n.t("Remove?") else "\u2715"
                         textSize = DesignTokens.Type.Body
-                        typeface = if (armed) rajdhaniBold else null
+                        typeface = if (armed) displayBold else null
                         gravity = Gravity.CENTER
                         minWidth = dp(DesignTokens.Component.MinTouchDp)
                         minHeight = dp(DesignTokens.Component.MinTouchDp)
@@ -12348,7 +12390,7 @@ class MainActivity : Activity() {
                 texts.addView(TextView(this).apply {
                     text = entry.name
                     textSize = DesignTokens.Type.Body
-                    typeface = rajdhaniBold
+                    typeface = displayBold
                     setTextColor(palette.onSurface)
                     fitText(DesignTokens.Type.Body, lines = 2)
                 })
@@ -12647,7 +12689,7 @@ class MainActivity : Activity() {
                         TextView(this).apply {
                             text = L10n.t("Use whole subscription")
                             textSize = DesignTokens.Type.Body
-                            typeface = rajdhaniBold
+                            typeface = displayBold
                             setTextColor(palette.primary)
                         },
                         LinearLayout.LayoutParams(
@@ -12738,7 +12780,7 @@ class MainActivity : Activity() {
                             text = L10n.t("Show more configs") + " " +
                             L10n.isolate("($remaining)")
                             textSize = DesignTokens.Type.Body
-                            typeface = rajdhaniBold
+                            typeface = displayBold
                             gravity = Gravity.CENTER
                             minHeight = dp(DesignTokens.Component.MinTouchDp)
                             setTextColor(palette.primary)
@@ -12837,7 +12879,7 @@ class MainActivity : Activity() {
         texts.addView(TextView(this).apply {
             text = L10n.t("📚 Subscriptions")
             textSize = DesignTokens.Type.Body
-            typeface = rajdhaniBold
+            typeface = displayBold
             setTextColor(palette.onSurface)
         })
         texts.addView(TextView(this).apply {
@@ -12926,7 +12968,7 @@ class MainActivity : Activity() {
         sheet.addView(TextView(this).apply {
             text = L10n.t("Add subscription")
             textSize = DesignTokens.Type.SheetTitle
-            typeface = rajdhaniBold
+            typeface = displayBold
             setTextColor(palette.onSurface)
         })
         sheet.addView(TextView(this).apply {
@@ -13002,7 +13044,7 @@ class MainActivity : Activity() {
                     text = L10n.t(label)
                     textSize = DesignTokens.Type.Body
                     fitText(DesignTokens.Type.Body)
-                    typeface = rajdhaniSemiBold
+                    typeface = displaySemiBold
                     setTextColor(tint)
                 },
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
@@ -13778,7 +13820,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.START
                 textSize = DesignTokens.Type.Detail
                 if (step.tone == StepTone.GOOD || step.tone == StepTone.BAD) {
-                    typeface = rajdhaniSemiBold
+                    typeface = displaySemiBold
                 }
                 setTextColor(palette.onSurface)
                 setLineSpacing(0f, 1.2f)
@@ -13907,7 +13949,7 @@ class MainActivity : Activity() {
             val valueView = TextView(this).apply {
                 text = L10n.t(value)
                 textSize = DesignTokens.Type.Body
-                typeface = rajdhaniSemiBold
+                typeface = displaySemiBold
                 // Gravity.END is the value column edge in both
                 // languages: right in English, left in Persian,
                 // opposite the label's start edge. Paragraph
@@ -13991,7 +14033,7 @@ class MainActivity : Activity() {
             val chip = TextView(this).apply {
                 text = chipProvider.label
                 textSize = DesignTokens.Type.Detail
-                typeface = rajdhaniBold
+                typeface = displayBold
                 gravity = Gravity.CENTER
                 fitText(DesignTokens.Type.Detail)
                 setPadding(pctW(0.02f), pctH(0.008f), pctW(0.02f), pctH(0.008f))
@@ -14075,7 +14117,7 @@ class MainActivity : Activity() {
                     chipSize.label
                 }
                 textSize = DesignTokens.Type.Detail
-                typeface = rajdhaniBold
+                typeface = displayBold
                 gravity = Gravity.CENTER
                 fitText(DesignTokens.Type.Detail)
                 setPadding(pctW(0.01f), pctH(0.008f), pctW(0.01f), pctH(0.008f))
@@ -14159,7 +14201,7 @@ class MainActivity : Activity() {
             text = L10n.t("▶  Start Test")
             textSize = DesignTokens.Type.Body
             fitText(DesignTokens.Type.Body)
-            typeface = rajdhaniBold
+            typeface = displayBold
             isAllCaps = false
             setTextColor(palette.onPrimary)
             val states = StateListDrawable()
@@ -14187,7 +14229,7 @@ class MainActivity : Activity() {
                     text = L10n.t(label)
                     textSize = DesignTokens.Type.Detail
                     fitText(DesignTokens.Type.Detail)
-                    typeface = rajdhaniBold
+                    typeface = displayBold
                     setTextColor(color)
                 },
                 LinearLayout.LayoutParams(
@@ -14199,7 +14241,7 @@ class MainActivity : Activity() {
                 text = "-"
                 textSize = DesignTokens.Type.Status
                 fitText(DesignTokens.Type.Status)
-                typeface = rajdhaniBold
+                typeface = displayBold
                 setTextColor(color)
                 runCatching { fontFeatureSettings = "tnum" }
             }
@@ -14476,7 +14518,7 @@ class MainActivity : Activity() {
             val tab = TextView(this).apply {
                 text = L10n.t(label)
                 textSize = DesignTokens.Type.Detail
-                typeface = rajdhaniBold
+                typeface = displayBold
                 gravity = Gravity.CENTER
                 fitText(DesignTokens.Type.Detail)
                 setPadding(pctW(0.02f), pctH(0.008f), pctW(0.02f), pctH(0.008f))
@@ -14539,7 +14581,7 @@ class MainActivity : Activity() {
         fun chip(label: String, onTap: () -> Unit): TextView = TextView(this).apply {
             text = L10n.t(label)
             textSize = DesignTokens.Type.Detail
-            typeface = rajdhaniBold
+            typeface = displayBold
             gravity = Gravity.CENTER
             fitText(DesignTokens.Type.Detail)
             setPadding(pctW(0.015f), pctH(0.007f), pctW(0.015f), pctH(0.007f))
@@ -14855,7 +14897,7 @@ class MainActivity : Activity() {
                     textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
                     textSize = DesignTokens.Type.Body
-                    typeface = rajdhaniSemiBold
+                    typeface = displaySemiBold
                     fitText(DesignTokens.Type.Body, lines = 2)
                     setTextColor(palette.onSurface)
                 }, LinearLayout.LayoutParams(
@@ -14953,7 +14995,7 @@ class MainActivity : Activity() {
                         gravity = Gravity.START
                         textSize = DesignTokens.Type.Detail
                         fitText(DesignTokens.Type.Detail, lines = 2)
-                        typeface = rajdhaniSemiBold
+                        typeface = displaySemiBold
                         setTextColor(palette.onSurface)
                     }
                     val rateView = TextView(this).apply {
@@ -15073,7 +15115,7 @@ class MainActivity : Activity() {
                             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                             gravity = Gravity.START or Gravity.CENTER_VERTICAL
                             textSize = DesignTokens.Type.Body
-                            typeface = rajdhaniSemiBold
+                            typeface = displaySemiBold
                             ellipsize = TextUtils.TruncateAt.MIDDLE
                             fitText(DesignTokens.Type.Body, lines = 2)
                             setTextColor(palette.onSurface)
@@ -15135,7 +15177,7 @@ class MainActivity : Activity() {
                                 gravity = Gravity.START
                                 textSize = DesignTokens.Type.Detail
                                 fitText(DesignTokens.Type.Detail, lines = 2)
-                                typeface = rajdhaniSemiBold
+                                typeface = displaySemiBold
                                 setTextColor(palette.onSurface)
                             }
                             val rateView = TextView(this).apply {
@@ -15245,7 +15287,7 @@ class MainActivity : Activity() {
                         body.addView(TextView(this@MainActivity).apply {
                             text = L10n.t("+${rows.size - rowLimit} more")
                             textSize = DesignTokens.Type.Detail
-                            typeface = rajdhaniBold
+                            typeface = displayBold
                             setTextColor(palette.primary)
                             minimumHeight = dp(DesignTokens.Component.MinTouchDp)
                             textDirection = appTextDirection()
@@ -15330,7 +15372,7 @@ class MainActivity : Activity() {
                 listBox.addView(TextView(this).apply {
                     text = L10n.t("+$skippedGroups more")
                     textSize = DesignTokens.Type.Detail
-                    typeface = rajdhaniBold
+                    typeface = displayBold
                     gravity = Gravity.CENTER
                     minimumHeight = dp(DesignTokens.Component.MinTouchDp)
                     setTextColor(palette.primary)
@@ -15465,22 +15507,22 @@ class MainActivity : Activity() {
         private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = palette.onSurfaceVariant
             textAlign = Paint.Align.CENTER
-            typeface = rajdhaniSemiBold
+            typeface = displaySemiBold
         }
         private val phasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = palette.onSurfaceVariant
             textAlign = Paint.Align.CENTER
-            typeface = rajdhaniSemiBold
+            typeface = displaySemiBold
         }
         private val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = palette.onSurface
             textAlign = Paint.Align.CENTER
-            typeface = rajdhaniBold
+            typeface = displayBold
         }
         private val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = palette.onSurfaceVariant
             textAlign = Paint.Align.CENTER
-            typeface = rajdhaniSemiBold
+            typeface = displaySemiBold
         }
 
         // Hidden by either road stops the gauge: the tab
@@ -15953,7 +15995,7 @@ class MainActivity : Activity() {
      * Adaptations: the number is SilanVPN's safety score (100 minus the
      * fraud score, the gauge-unity ruling) so the gradient runs red to
      * green and the fraud score rides small under the risk pill; type
-     * is Rajdhani for headings and metrics; spacing and padding are
+     * is Outfit for headings and metrics; spacing and padding are
      * screen fractions; chips are full pills with unicolor icon signs
      * (the app's own check and warning glyphs) instead of Flutter
      * icons; unknown-check text stays onSurfaceVariant for contrast
@@ -16026,7 +16068,7 @@ class MainActivity : Activity() {
             texts.addView(TextView(this).apply {
                 text = L10n.t("Not connected")
                 textSize = DesignTokens.Type.Status
-                typeface = rajdhaniBold
+                typeface = displayBold
                 setTextColor(palette.onSurface)
             })
             texts.addView(TextView(this).apply {
@@ -16053,7 +16095,7 @@ class MainActivity : Activity() {
             val unscoredNote = TextView(this).apply {
                 text = L10n.t("This exit has not been scored yet.")
                 textSize = DesignTokens.Type.Body
-                typeface = rajdhaniSemiBold
+                typeface = displaySemiBold
                 setTextColor(palette.onSurface)
             }
             card.addView(unscoredNote)
@@ -16061,7 +16103,7 @@ class MainActivity : Activity() {
                 text = L10n.t("Check now")
                 textSize = DesignTokens.Type.Body
                 fitText(DesignTokens.Type.Body)
-                typeface = rajdhaniBold
+                typeface = displayBold
                 isAllCaps = false
                 setTextColor(palette.onPrimary)
                 val states = StateListDrawable()
@@ -16359,7 +16401,7 @@ class MainActivity : Activity() {
     private fun sheetTitle(text: String): TextView = TextView(this).apply {
         this.text = L10n.t(text)
         textSize = DesignTokens.Type.SheetTitle
-        typeface = rajdhaniBold
+        typeface = displayBold
         setTextColor(palette.onSurface)
     }
 
@@ -16428,7 +16470,7 @@ class MainActivity : Activity() {
     private fun eyebrow(text: String, color: Int = palette.onSurfaceVariant): TextView = TextView(this).apply {
         this.text = L10n.t(text)
         textSize = DesignTokens.Type.Label
-        typeface = rajdhaniBold
+        typeface = displayBold
         letterSpacing = if (L10n.language == L10n.ENGLISH) 0.14f else 0f
         setTextColor(color)
     }
@@ -16551,7 +16593,7 @@ class MainActivity : Activity() {
         texts.addView(TextView(this).apply {
             text = ip
             textSize = DesignTokens.Type.SheetTitle
-            typeface = rajdhaniBold
+            typeface = displayBold
             setTextColor(palette.onSurface)
             fitText(DesignTokens.Type.SheetTitle)
             setTextIsSelectable(true)
@@ -16592,7 +16634,7 @@ class MainActivity : Activity() {
         val number = TextView(this).apply {
             text = safety.toString()
             textSize = 56f
-            typeface = rajdhaniBold
+            typeface = displayBold
             setTextColor(tone)
             includeFontPadding = false
             runCatching { fontFeatureSettings = "tnum" }
@@ -16601,7 +16643,7 @@ class MainActivity : Activity() {
         numberRow.addView(TextView(this).apply {
             text = " / 100"
             textSize = DesignTokens.Type.Body
-            typeface = rajdhaniSemiBold
+            typeface = displaySemiBold
             setTextColor(palette.onSurfaceVariant)
             setPadding(0, 0, 0, dp(9))
             runCatching { fontFeatureSettings = "tnum" }
@@ -16624,7 +16666,7 @@ class MainActivity : Activity() {
                 Cleanness.Level.VERY_HIGH -> "Very high risk"
             })
             textSize = DesignTokens.Type.Detail
-            typeface = rajdhaniBold
+            typeface = displayBold
             setTextColor(tone)
             // Centered in the pill itself (user screenshot
             // 2026-12-25): the column stretches the pill to
@@ -16761,7 +16803,7 @@ class MainActivity : Activity() {
                     else -> "Clear"
                 })
                 textSize = DesignTokens.Type.Small
-                typeface = rajdhaniBold
+                typeface = displayBold
                 setTextColor(
                     when {
                         isHomeCase -> toneOf(Cleanness.scoreColor(0))
@@ -16842,7 +16884,7 @@ class MainActivity : Activity() {
             chip.addView(TextView(this).apply {
                 text = "?"
                 textSize = DesignTokens.Type.Detail
-                typeface = rajdhaniBold
+                typeface = displayBold
                 setTextColor(signColor)
                 includeFontPadding = false
             })
@@ -16858,7 +16900,7 @@ class MainActivity : Activity() {
         chip.addView(TextView(this).apply {
             text = L10n.t(label)
             textSize = DesignTokens.Type.Detail
-            if (hit == true || home) typeface = rajdhaniBold
+            if (hit == true || home) typeface = displayBold
             setTextColor(textColor)
             setPaddingRelative(dp(5), 0, 0, 0)
         })
@@ -16878,7 +16920,7 @@ class MainActivity : Activity() {
             addView(TextView(this@MainActivity).apply {
                 text = value
                 textSize = DesignTokens.Type.Detail
-                typeface = rajdhaniSemiBold
+                typeface = displaySemiBold
                 setTextColor(palette.onSurface)
                 setLineSpacing(0f, 1.2f)
                 setTextIsSelectable(true)
@@ -16985,7 +17027,7 @@ class MainActivity : Activity() {
             text = L10n.t("Later")
             textSize = DesignTokens.Type.Body
             fitText(DesignTokens.Type.Body)
-            typeface = rajdhaniBold
+            typeface = displayBold
             isAllCaps = false
             setTextColor(palette.onSecondaryContainer)
             minHeight = dp(DesignTokens.Component.MinTouchDp)
@@ -17007,7 +17049,7 @@ class MainActivity : Activity() {
             text = L10n.t("VPN settings")
             textSize = DesignTokens.Type.Body
             fitText(DesignTokens.Type.Body)
-            typeface = rajdhaniBold
+            typeface = displayBold
             isAllCaps = false
             setTextColor(palette.onPrimary)
             minHeight = dp(DesignTokens.Component.MinTouchDp)

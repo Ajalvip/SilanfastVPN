@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vazir (user order 2026-12-27): the Persian typeface. Regular
+     for body, medium for semibold spots, bold for the display
+     spots Outfit holds in English. The family measures the same
+     1.5625em line box Vazirmatn did, so the layout budget terms
+     stand unchanged. -->
+<font-family xmlns:android="http://schemas.android.com/apk/res/android">
+    <font
+        android:fontStyle="normal"
+        android:fontWeight="400"
+        android:font="@font/vazir_regular" />
+    <font
+        android:fontStyle="normal"
+        android:fontWeight="500"
+        android:font="@font/vazir_medium" />
+    <font
+        android:fontStyle="normal"
+        android:fontWeight="700"
+        android:font="@font/vazir_bold" />
+</font-family>

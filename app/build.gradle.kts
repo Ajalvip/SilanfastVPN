@@ -53,7 +53,7 @@ fun writeIfChanged(target: File, bytes: ByteArray) {
 // and scripts/verify-apk.sh read this base, so it is the one
 // number a version bump edits, past both offsets of the last
 // release.
-val baseVersionCode = 37
+val baseVersionCode = 38
 
 android {
     namespace = "app.wayout"
@@ -76,7 +76,7 @@ android {
         minSdk = 29
         targetSdk = 35
         versionCode = baseVersionCode
-        versionName = "0.9.21.1-beta"
+        versionName = "0.9.21.2-beta"
         // Log header truth: exact build and core versions,
         // read from the one pins file and the CI commit, so
         // an exported log names its build without guessing.
@@ -377,23 +377,30 @@ run {
     }
 }
 
-// Vazirmatn fonts, same self-healing road as the launcher icons:
-// binary TTFs do not survive the text push road, so the real bytes
-// live as base64 text chunks under app/font/<name>.ttf.b64.NN
+// Vazir and Outfit fonts, same self-healing road as the launcher
+// icons: binary TTFs do not survive the text push road, so the real
+// bytes live as base64 text chunks under app/font/<name>.ttf.b64.NN
 // (chunked below the size where pushed text was truncated) and
 // this decode writes them into res/font before any resource merge,
 // validating the exact sha256 so a corrupt font fails the build
-// loudly instead of shipping broken Persian text.
+// loudly instead of shipping broken Persian text. Vazir replaces
+// Vazirmatn as the Persian face and Outfit replaces Rajdhani as
+// the Latin display face (user order 2026-12-27); the Persian
+// family metric the layout budget pays (1.5625em) is unchanged.
 run {
     val fontDir = layout.projectDirectory.dir("font")
     val resFontDir = layout.projectDirectory.dir("src/main/res/font")
     mapOf(
-        "vazirmatn_regular.ttf" to
-            "ac74c5afbeec8c8284f60e0b87c1551f8dd2720b5c3c44a0d04efbcd964e1a41",
-        "vazirmatn_medium.ttf" to
-            "aefc0078da74a7f69a4bdafdf10b21ca142327e5aef13163854d59db8809eb28",
-        "vazirmatn_bold.ttf" to
-            "547eac7cc61797e2c0598e98587072835868968ef274031b12acda12c25b6e43"
+        "vazir_regular.ttf" to
+            "8cfdc9ffee39c559d9fb2c18493621c2f24528ac601bb3a2eb1c1767b9021a5a",
+        "vazir_medium.ttf" to
+            "c62040afc4bc30ffe8ce0afd805c93a2bff01fe26f62672880bb0b3b1248f084",
+        "vazir_bold.ttf" to
+            "5ad125289c420f13f5a4d612f705fde7e631029895c697f7a150f29f85b6eb5b",
+        "outfit_bold.ttf" to
+            "6654b93d21301ec61887d3cedd6c11d9df1b1dfb63f9cf45ac7995f6e2235ab1",
+        "outfit_semibold.ttf" to
+            "030d373c4e2a67d5e922a2694e1eaab3b9f1208f1301dba94a70bdebf52c1efa"
     ).forEach { (name, expectedSha256) ->
         val encoded = chunkedBase64(fontDir.asFile, "$name.b64.", name)
         val bytes = Base64.getMimeDecoder().decode(encoded)
@@ -404,6 +411,28 @@ run {
         }
         writeIfChanged(resFontDir.file(name).asFile, bytes)
     }
+}
+
+
+// Splash logo asset, same self-healing road: the transparent
+// shield artwork for the cinematic splash screen rides as base64
+// text chunks under app/icon/splash_logo.png.b64.NN, and this
+// decode writes it into res/drawable-nodpi before any resource
+// merge, validating the exact sha256 so a corrupt asset fails the
+// build loudly instead of shipping a splash without its logo.
+run {
+    val iconDir = layout.projectDirectory.dir("icon")
+    val nodpi = layout.projectDirectory.dir("src/main/res/drawable-nodpi")
+    val encoded = chunkedBase64(
+        iconDir.asFile, "splash_logo.png.b64.", "splash_logo.png",
+    )
+    val bytes = Base64.getMimeDecoder().decode(encoded)
+    val sha256 = MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString("") { "%02x".format(it) }
+    check(sha256 == "155d8d2cdc9c9b1386402622f9b9a4d334e66a191677376374149dc05ea08e76") {
+        "splash_logo.png decoded from base64 chunks has sha256 $sha256"
+    }
+    writeIfChanged(nodpi.file("splash_logo.png").asFile, bytes)
 }
 
 

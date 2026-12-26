@@ -18,10 +18,10 @@ import java.util.Locale
  * app does not claim it) opens English. That first-launch
  * result is persisted, and a manual choice in settings
  * overwrites it and wins on every later launch, in every
- * direction. Persian brings the Vazirmatn font and
+ * direction. Persian brings the Vazir font and
  * right-to-left layout; Chinese and Russian are left-to-right
  * and wear the platform sans, whose CJK and Cyrillic faces
- * read natively where Rajdhani has no glyphs. Every language
+ * read natively where Outfit has no glyphs. Every language
  * is written the way its own proxy software writes it, never
  * word-swapped: Persian formal شما implied with ZWNJ
  * compounds, Chinese short verb-first labels with 出口, 配置
@@ -66,14 +66,14 @@ object L10n {
 
     val isFa: Boolean get() = language == PERSIAN
 
-    /** Display font road: Persian Vazirmatn, Chinese and Russian platform sans. */
+    /** Display font road: Persian Vazir, Chinese and Russian platform sans. */
     val usesPlatformSans: Boolean get() = language == CHINESE || language == RUSSIAN
 
     // ---------------------------------------------------------- language resolution and context
     // Saved manual choice wins both directions; first launch
     // follows the system locale once and persists. wrap sets
     // locale and layout direction so Persian is RTL with
-    // Vazirmatn on every window, scanner and tile included.
+    // Vazir on every window, scanner and tile included.
     /**
      * Pure resolution, unit-tested: a saved manual choice always
      * wins; with none saved, the primary system locale decides.
@@ -167,7 +167,7 @@ object L10n {
     /**
      * Wrap a base context in the chosen locale, so layout
      * direction, resource qualifiers (values-fa theme with the
-     * Vazirmatn font family) and platform country names follow
+     * Vazir font family) and platform country names follow
      * the in-app choice instead of the phone's language. The
      * process default locale is deliberately not mutated:
      * that global belongs to the phone, every SilanVPN road
@@ -794,7 +794,7 @@ object L10n {
         "Next exit" to "خروجی بعدی",
         "Next exit. Switch to another checked exit." to "خروجی بعدی. رفتن به یک خروجی بررسی‌شدهٔ دیگر.",
         "EXIT COUNTRY" to "کشور خروجی",
-        "Made with love ♥️ in Iran" to "ساخته شده با عشق ♥️ در ایران",
+        "Created by the Silan Studio Team 🦁" to "Created by the Silan Studio Team 🦁",
         "Exit country" to "کشور خروجی",
         "Exit country. Tap to choose." to "کشور خروجی. برای انتخاب بزنید.",
         "Settings" to "تنظیمات",
@@ -1432,7 +1432,7 @@ object L10n {
         "Next exit" to "下一个出口",
         "Next exit. Switch to another checked exit." to "下一个出口。切换到另一个已检测的出口。",
         "EXIT COUNTRY" to "出口国家",
-        "Made with love ♥️ in Iran" to "在伊朗用爱制作 ♥️",
+        "Created by the Silan Studio Team 🦁" to "Created by the Silan Studio Team 🦁",
         "Exit country" to "出口国家",
         "Exit country. Tap to choose." to "出口国家。点按选择。",
         "Settings" to "设置",
@@ -1995,7 +1995,7 @@ object L10n {
         "Next exit" to "Следующий выход",
         "Next exit. Switch to another checked exit." to "Следующий выход. Переключиться на другой проверенный выход.",
         "EXIT COUNTRY" to "СТРАНА ВЫХОДА",
-        "Made with love ♥️ in Iran" to "Сделано с любовью ♥️ в Иране",
+        "Created by the Silan Studio Team 🦁" to "Created by the Silan Studio Team 🦁",
         "Exit country" to "Страна выхода",
         "Exit country. Tap to choose." to "Страна выхода. Нажмите, чтобы выбрать.",
         "Settings" to "Настройки",

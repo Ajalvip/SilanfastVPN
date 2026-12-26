@@ -102,9 +102,9 @@ class HeroKeyView(context: Context) : View(context) {
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = when {
-            L10n.isFa -> resources.getFont(R.font.vazirmatn_bold)
+            L10n.isFa -> resources.getFont(R.font.vazir_bold)
             L10n.usesPlatformSans -> android.graphics.Typeface.DEFAULT_BOLD
-            else -> resources.getFont(R.font.rajdhani_bold)
+            else -> resources.getFont(R.font.outfit_bold)
         }
         textSize = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP,

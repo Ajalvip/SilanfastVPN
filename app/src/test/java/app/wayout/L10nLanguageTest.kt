@@ -60,12 +60,20 @@ class L10nLanguageTest {
 
     @Test
     fun footerReadsNaturallyInEveryLanguage() {
-        val footer = "Made with love ♥️ in Iran"
+        val footer = "Created by the Silan Studio Team 🦁"
+        // The studio signature is one English brand line in every
+        // language (user order 2026-12-27). The Persian road wraps
+        // a pure-Latin line in directional isolates so it reads
+        // left-to-right inside the RTL layout; they are invisible
+        // on screen, so the comparison strips them.
         assertEquals(footer, L10n.translate(footer, L10n.ENGLISH))
-        // The user's exact Persian wording and order.
-        assertEquals("ساخته شده با عشق ♥️ در ایران", L10n.translate(footer, L10n.PERSIAN))
-        assertEquals("在伊朗用爱制作 ♥️", L10n.translate(footer, L10n.CHINESE))
-        assertEquals("Сделано с любовью ♥️ в Иране", L10n.translate(footer, L10n.RUSSIAN))
+        assertEquals(
+            footer,
+            L10n.translate(footer, L10n.PERSIAN)
+                .replace("\u2066", "").replace("\u2069", ""),
+        )
+        assertEquals(footer, L10n.translate(footer, L10n.CHINESE))
+        assertEquals(footer, L10n.translate(footer, L10n.RUSSIAN))
     }
 
     @Test
