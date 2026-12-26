@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 the WayOut project
+// Copyright (C) 2026 the SilanVPN project
 package app.wayout
 
 import android.Manifest
@@ -209,7 +209,7 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Another app's label in WayOut's standing language.
+     * Another app's label in SilanVPN's standing language.
      * PackageManager label resources can stay cached in
      * the previous app locale across activity recreation:
      * Persian WhatsApp kept its Persian name after the
@@ -245,7 +245,7 @@ class MainActivity : Activity() {
      * window root (main, sheets, center panels), never the
      * first strong character of the text. Without this a
      * Persian sentence opening with a Latin jargon word
-     * (IP, VPN, WayOut) reads as an LTR paragraph: the line
+     * (IP, VPN, SilanVPN) reads as an LTR paragraph: the line
      * breaks and alignment flip, the share-log body clipped
      * at its start on device (user report 2026-12-13), and
      * an English label like VPN in a Persian row sat at the
@@ -1182,7 +1182,7 @@ class MainActivity : Activity() {
         // stays; the size gives, not the words.
         titleColumn.addView(
             TextView(this).apply {
-                text = "WayOut"
+                text = "SilanVPN"
                 textSize = ts(DesignTokens.Type.Wordmark)
                 typeface = wordmarkFont
                 letterSpacing = DesignTokens.Type.WordmarkSpacing
@@ -2535,7 +2535,7 @@ class MainActivity : Activity() {
         // Returning from Developer options: the mock app
         // check is a read, rechecked on resume so the
         // Location standing line corrects itself. A fresh
-        // grant also reconciles at once: picking WayOut as
+        // grant also reconciles at once: picking SilanVPN as
         // the mock app while connected must apply the spoof
         // on return, not wait for the next exit change
         // while the line reads applying forever.
@@ -3696,7 +3696,7 @@ class MainActivity : Activity() {
         // Windscribe copy: handleConnectionHapticFeedback drops the
         // first state and AppConnectButton plays LongPress when the
         // state lands on Connected or Disconnected. Named adaptation:
-        // WayOut phases CONNECTED and OFF are those two states. The
+        // SilanVPN phases CONNECTED and OFF are those two states. The
         // landing plays Windscribe's exact LONG_PRESS; the earlier
         // CONFIRM adaptation read as only a faint tick on device
         // (user report, 2026-12-16).
@@ -6444,15 +6444,15 @@ class MainActivity : Activity() {
             val guideCard = guideCard(guide)
             val status = when {
                 address == null && phase == Engine.Phase.CONNECTED ->
-                    "WayOut is connected."
+                    "SilanVPN is connected."
                 address == null &&
                     (phase == Engine.Phase.OFF || phase == Engine.Phase.FAILED) ->
-                    "WayOut is not connected. Connect first."
-                address == null -> "WayOut is connecting."
+                    "SilanVPN is not connected. Connect first."
+                address == null -> "SilanVPN is connecting."
                 phase == Engine.Phase.CONNECTED -> "Ready to scan."
                 phase == Engine.Phase.OFF || phase == Engine.Phase.FAILED ->
-                    "WayOut is not connected. Connect first, then scan."
-                else -> "WayOut is connecting. Wait for Connected, then scan."
+                    "SilanVPN is not connected. Connect first, then scan."
+                else -> "SilanVPN is connecting. Wait for Connected, then scan."
             }
             guideCard.addView(TextView(this).apply {
                 text = L10n.t(status)
@@ -6681,7 +6681,7 @@ class MainActivity : Activity() {
         }
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(TextView(this).apply {
-            text = L10n.isolate("WayOut " + BuildConfig.VERSION_NAME)
+            text = L10n.isolate("SilanVPN " + BuildConfig.VERSION_NAME)
             gravity = Gravity.START
             textSize = DesignTokens.Type.Detail
             setTextColor(palette.onSurfaceVariant)
@@ -6717,9 +6717,9 @@ class MainActivity : Activity() {
             )
             setPadding(dp(18), dp(18), dp(18), dp(18))
         }
-        explanation.addView(sectionLabel("ABOUT WAYOUT"))
+        explanation.addView(sectionLabel("ABOUT SILANVPN"))
         explanation.addView(TextView(this).apply {
-            text = L10n.t("WayOut chains your configs through an Aether WARP " +
+            text = L10n.t("SilanVPN chains your configs through an Aether WARP " +
                 "MASQUE entry, so traffic reaches the exit config " +
                 "through the tunnel and never beside it. Pick a " +
                 "country, a saved exit, your own subscription, or " +
@@ -6850,7 +6850,7 @@ class MainActivity : Activity() {
         passport.addView(
             aboutRow(
                 R.drawable.ic_code, "Upstream",
-                "WayOut, AGPL-3.0-only, source on GitHub",
+                "SilanVPN, AGPL-3.0-only, source on GitHub",
                 aboutExternalIcon(),
             ) { openExternal(Provenance.SOURCE_URL) },
         )
@@ -6863,7 +6863,7 @@ class MainActivity : Activity() {
             aboutRow(
                 R.drawable.ic_system_update, "Signing identity",
                 if (official) {
-                    "Official WayOut signing key"
+                    "Official SilanVPN signing key"
                 } else {
                     "Different signing identity"
                 },
@@ -6914,7 +6914,7 @@ class MainActivity : Activity() {
         )
         card.elevation = dp(4).toFloat()
         card.contentDescription = L10n.t("Support Me") +
-            ". " + L10n.t("WayOut needs your love")
+            ". " + L10n.t("SilanVPN needs your love")
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -6959,7 +6959,7 @@ class MainActivity : Activity() {
             setTextColor(card.onCardColor)
         })
         texts.addView(TextView(this).apply {
-            text = L10n.t("WayOut needs your love")
+            text = L10n.t("SilanVPN needs your love")
             gravity = Gravity.START
             textSize = DesignTokens.Type.Detail
             setTextColor(card.onCardColor)
@@ -7033,7 +7033,7 @@ class MainActivity : Activity() {
         }
         content.addView(TextView(this).apply {
             text = L10n.t(
-                "WayOut is free and independent, made by one developer. Keeping it alive takes a lot of time and effort. If it helped you, please consider a donation.",
+                "SilanVPN is free and independent, made by one developer. Keeping it alive takes a lot of time and effort. If it helped you, please consider a donation.",
             )
             gravity = Gravity.START
             textSize = DesignTokens.Type.Body
@@ -8075,7 +8075,7 @@ class MainActivity : Activity() {
         panel.addView(sheetTitle("First connection"))
         panel.addView(cappedDialogScroll(TextView(this).apply {
             text = L10n.t(
-                "The first tries can take longer. WayOut tests every way " +
+                "The first tries can take longer. SilanVPN tests every way " +
                     "to find a way out, then downloads the config list and " +
                     "routing rules through the tunnel. One or two slow or " +
                     "failed first tries are normal.",
@@ -8828,7 +8828,7 @@ class MainActivity : Activity() {
          * The app list view: a back row to the settings view, a search
          * field, and the installed apps in PattNG's order (selected
          * first, then non-system before system, then the collator on
-         * the app name). WayOut's own package is never listed: its
+         * the app name). SilanVPN's own package is never listed: its
          * traffic must never enter its own VPN. Tapping a row toggles
          * the app in the staged set only; the tick in the settings
          * header is what saves it.
@@ -9426,7 +9426,7 @@ class MainActivity : Activity() {
             return body
         }
         // Battery reliability above everything (user order
-        // 2026-12-14): while Android still optimizes WayOut, a
+        // 2026-12-14): while Android still optimizes SilanVPN, a
         // reddish entry tells the user to disable battery
         // optimization and sends them to that screen; the
         // moment the exemption stands it hides itself (the
@@ -9472,7 +9472,7 @@ class MainActivity : Activity() {
         })
         batteryTexts.addView(TextView(this).apply {
             text = L10n.t(
-                "Android can pause WayOut with the screen off, and the " +
+                "Android can pause SilanVPN with the screen off, and the " +
                     "local network proxy stops. Set battery use to " +
                     "unrestricted (no restrictions).",
             )
@@ -9853,7 +9853,7 @@ class MainActivity : Activity() {
         modeBody.addView(killSwitchRow)
         val killSwitchNote = TextView(this).apply {
             text = L10n.t(
-                "Blocks other apps' traffic while WayOut searches or has " +
+                "Blocks other apps' traffic while SilanVPN searches or has " +
                     "failed, until you retry or disconnect. Apps split " +
                     "tunneling leaves out stay direct. Bypass LAN is off " +
                     "while this is on. Captive portal sign-in is blocked " +
@@ -9893,9 +9893,9 @@ class MainActivity : Activity() {
         })
         alwaysOnTexts.addView(TextView(this).apply {
             text = L10n.t(
-                "Android keeps WayOut connected and restarts it after " +
+                "Android keeps SilanVPN connected and restarts it after " +
                     "reboot. Turn on Always-on VPN and Block connections " +
-                    "without VPN for WayOut in Android VPN settings.",
+                    "without VPN for SilanVPN in Android VPN settings.",
             )
             textSize = DesignTokens.Type.Detail
             setTextColor(palette.onSurfaceVariant)
@@ -9937,7 +9937,7 @@ class MainActivity : Activity() {
         val lanBody = section(
             "Local network proxy",
             "Other devices on this network, or on your hotspot, can use " +
-                "WayOut as their SOCKS proxy while connected. Tap the share " +
+                "SilanVPN as their SOCKS proxy while connected. Tap the share " +
                 "button at the top for the QR. Applies on the next connection.",
         )
         fun lanField(hint: String, initial: String, password: Boolean, numeric: Boolean, onChange: (String) -> Unit): EditText =
@@ -10016,7 +10016,7 @@ class MainActivity : Activity() {
                 "Names for the direct sites are resolved by this phone's own DNS, " +
                 "directly; other names are resolved through your connection. The " +
                 "rest goes through your connection. Changes apply on the next " +
-                "connection or exit switch. Limit: WayOut listens on two local " +
+                "connection or exit switch. Limit: SilanVPN listens on two local " +
                 "SOCKS ports on this phone, ${CoreManager.SOCKS_PORT} for the full " +
                 "connection and ${AetherSupervisor.PORT} for the entry alone, both " +
                 "with no password. Another app that knows a port can dial it " +
@@ -10032,13 +10032,13 @@ class MainActivity : Activity() {
             "A VPN changes where your connection appears to come from. " +
                 "GPS spoofing can also move this phone's GPS location " +
                 "to your exit country while you are connected. " +
-                "Android needs WayOut picked as the mock location " +
+                "Android needs SilanVPN picked as the mock location " +
                 "app in Developer options.",
         )
         val splitBody = section(
             "Split tunneling",
-            "Choose which apps use WayOut. Changes apply on the next connection. " +
-                "Limit: WayOut listens on two local SOCKS ports on this phone, " +
+            "Choose which apps use SilanVPN. Changes apply on the next connection. " +
+                "Limit: SilanVPN listens on two local SOCKS ports on this phone, " +
                 "${CoreManager.SOCKS_PORT} for the full connection and " +
                 "${AetherSupervisor.PORT} for the entry alone, both with no " +
                 "password. Another app that knows a port can use it directly " +
@@ -10510,7 +10510,7 @@ class MainActivity : Activity() {
                 "connection or exit switch. Guests on your local network " +
                 "never use this list, and apps split tunneling leaves " +
                 "out already go direct. The kill switch still blocks " +
-                "traffic while WayOut searches or has failed.",
+                "traffic while SilanVPN searches or has failed.",
         ))
         val bypassValidation = validationLine()
         fun refreshBypassValidation() {
@@ -10569,10 +10569,10 @@ class MainActivity : Activity() {
         // No coordinate picker, no country presets, no
         // follow controls. Setup status is one line.
         locationBody.addView(manualNote(
-            "While connected, WayOut can report a GPS location in " +
+            "While connected, SilanVPN can report a GPS location in " +
                 "your exit country. It works only while connected: " +
                 "disconnecting restores your real location. " +
-                "WayOut never reads your real GPS position.",
+                "SilanVPN never reads your real GPS position.",
         ))
         val gpsStandingLine = validationLine()
         val gpsSetupLine = validationLine()
@@ -10645,7 +10645,7 @@ class MainActivity : Activity() {
             "Limits: every spoofed fix is marked as mock, and some " +
                 "apps refuse mock locations. Wi-Fi and mobile scanning " +
                 "and fused location can still place this phone. " +
-                "Force-stopping WayOut can leave the mock standing " +
+                "Force-stopping SilanVPN can leave the mock standing " +
                 "until the next open restores it; in an emergency, " +
                 "turn location off in system settings.",
         ).apply { setPadding(0, dp(DesignTokens.Space.S1), 0, 0) })
@@ -10664,8 +10664,8 @@ class MainActivity : Activity() {
                     L10n.t("Now: GPS spoofing stands down in proxy or split tunneling mode.")
                 !saved.enabled -> L10n.t("Now: GPS spoofing is off.")
                 !mockHeld -> L10n.t(
-                    "Now: on, but WayOut is not the mock location app. " +
-                        "Pick WayOut in Developer options.",
+                    "Now: on, but SilanVPN is not the mock location app. " +
+                        "Pick SilanVPN in Developer options.",
                 )
                 Engine.phase != Engine.Phase.CONNECTED ->
                     L10n.t("Now: on, waiting for a connection.")
@@ -10676,7 +10676,7 @@ class MainActivity : Activity() {
                 GpsSpoof.standing == GpsSpoofPolicy.Standing.ROLE_REVOKED ->
                     L10n.t(
                         "Now: the mock location role was taken away. " +
-                            "Pick WayOut again in Developer options.",
+                            "Pick SilanVPN again in Developer options.",
                     )
                 GpsSpoof.standing == GpsSpoofPolicy.Standing.PROVIDER_FAILED ->
                     L10n.t("Now: GPS spoofing failed on this phone. Your real location stands.")
@@ -10684,9 +10684,9 @@ class MainActivity : Activity() {
             }
             gpsStandingLine.setTextColor(palette.onSurfaceVariant)
             gpsSetupLine.text = when {
-                mockHeld -> L10n.t("WayOut is the mock location app. Setup is done.")
+                mockHeld -> L10n.t("SilanVPN is the mock location app. Setup is done.")
                 GpsSpoof.devOptionsEnabled(this@MainActivity) -> L10n.t(
-                    "Developer options are on. Pick WayOut as the mock location app.",
+                    "Developer options are on. Pick SilanVPN as the mock location app.",
                 )
                 else -> L10n.t(
                     "Developer options are off. Open About phone and tap Build number 7 times.",
@@ -10710,9 +10710,9 @@ class MainActivity : Activity() {
         }
         fun markBypassNote() {
             bypassNote.text = L10n.t(if (stagedPerAppBypass) {
-                "Selected apps skip WayOut and use your network directly."
+                "Selected apps skip SilanVPN and use your network directly."
             } else {
-                "Only selected apps use WayOut. Others use your network directly."
+                "Only selected apps use SilanVPN. Others use your network directly."
             })
         }
         markBypassNote()
@@ -13334,7 +13334,7 @@ class MainActivity : Activity() {
      * attribution. Named adaptations: provider choice is three
      * chips (Apple default, Cloudflare, Speedtest) instead of
      * Bettbox's settings page; the route rule row becomes the
-     * chained road, since WayOut has no clash rules; closing the
+     * chained road, since SilanVPN has no clash rules; closing the
      * sheet or disconnecting cancels the test.
      */
     private fun showSpeedTestSheet() {
@@ -15437,7 +15437,7 @@ class MainActivity : Activity() {
      * right aligned source line (IpRiskSource), and its 300ms fade
      * switcher, here a staggered fade and rise per card.
      *
-     * Adaptations: the number is WayOut's safety score (100 minus the
+     * Adaptations: the number is SilanVPN's safety score (100 minus the
      * fraud score, the gauge-unity ruling) so the gradient runs red to
      * green and the fraud score rides small under the risk pill; type
      * is Rajdhani for headings and metrics; spacing and padding are
@@ -16436,7 +16436,7 @@ class MainActivity : Activity() {
 
     /**
      * Always-on is Android's switch: disconnecting here would
-     * only be undone by the system restarting WayOut, so the
+     * only be undone by the system restarting SilanVPN, so the
      * power key explains and offers VPN settings instead of
      * painting a disconnect that never lands.
      */
@@ -16455,8 +16455,8 @@ class MainActivity : Activity() {
         panel.addView(sheetTitle("Always-on VPN"))
         panel.addView(cappedDialogScroll(TextView(this).apply {
             text = L10n.t(
-                "Android keeps WayOut connected and will restart it. " +
-                    "Turn off Always-on VPN for WayOut in Android VPN " +
+                "Android keeps SilanVPN connected and will restart it. " +
+                    "Turn off Always-on VPN for SilanVPN in Android VPN " +
                     "settings to disconnect.",
             )
             textSize = DesignTokens.Type.Body
