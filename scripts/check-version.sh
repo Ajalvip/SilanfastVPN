@@ -184,11 +184,11 @@ for readme in ("README.md", "README.fa.md", "README.zh-CN.md", "README.ru.md"):
         found_badges.append(abi)
     if sorted(found_badges) != sorted(abis):
         fail(f"{readme} download badges are {found_badges}, want one per ABI {abis}")
-    alts = re.findall(r'alt="Download WayOut ([^"]*)"', text)
+    alts = re.findall(r'alt="Download SilanVPN ([^"]*)"', text)
     if sorted(alts) != sorted(f"{wanted} {abi} APK" for abi in abis):
         fail(f"{readme} download alt texts are {alts}, want one per ABI for {wanted}")
     direct = re.findall(r"releases/download/([^\s\"')]+)", text)
-    want_direct = sorted(f"{wanted}/WayOut-{wanted}-{abi}.apk" for abi in abis)
+    want_direct = sorted(f"{wanted}/SilanVPN-{wanted}-{abi}.apk" for abi in abis)
     if sorted(direct) != want_direct:
         fail(f"{readme} direct APK links are {direct}, want {want_direct}")
 

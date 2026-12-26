@@ -1,10 +1,10 @@
 <div align="center">
 
-[English](README.md) · [<img src="docs/lion-and-sun-flag.svg" width="22" alt="Lion and sun flag"> پارسی](README.fa.md) · [简体中文](README.zh-CN.md) · [Русский](README.ru.md)
+[English](README.md) · [<img src="docs/lion-and-sun-flag.svg" width="22" alt="Lion and sun flag"> پارسی](README.fa.md)
 
-<img src="docs/icon.png" width="128" alt="WayOut icon">
+<img src="docs/icon.jpg" width="128" alt="SilanVPN icon">
 
-# WayOut
+# SilanVPN
 
 **Seamless connection, one tap.**
 
@@ -12,7 +12,7 @@ A WARP entry over MASQUE, your proxy config chained behind it as the
 exit. The exit is never dialed directly. Everything passes through
 the entry first.
 
-[![Version](https://img.shields.io/badge/version-v0.9.20.2--beta-0ea472?style=for-the-badge&labelColor=404040)](https://github.com/justVisiting992/WayOut/releases/tag/v0.9.20.2-beta)
+[![Version](https://img.shields.io/badge/version-v0.9.20.3--beta-0ea472?style=for-the-badge&labelColor=404040)](https://github.com/Ajalvip/SilanfastVPN/releases/tag/v0.9.20.3-beta)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange?style=for-the-badge&labelColor=404040)](LICENSE)
 
 ![Entry](https://img.shields.io/badge/ENTRY-WARP_MASQUE-00838F?style=for-the-badge&labelColor=404040)
@@ -23,13 +23,13 @@ the entry first.
 ![Languages](https://img.shields.io/badge/LANGUAGES-ENGLISH_%C2%B7_PARSI_%C2%B7_ZH_%C2%B7_RU-1E88E5?style=for-the-badge&labelColor=404040)
 ![Updates](https://img.shields.io/badge/UPDATES-VIA_GITHUB-FF9800?style=for-the-badge&labelColor=404040)
 
-**[⬇️ Download](#download) · [📸 Screenshots](#screenshots) · [✨ Features](#features) · [🔗 How it works](#how-it-works) · [⚠️ Good to know](#good-to-know) · [❤️ Support](#support) · [🙏 Built on](#built-on)**
+**[⬇️ Download](#download) · [✨ Features](#features) · [🔗 How it works](#how-it-works) · [⚠️ Good to know](#good-to-know) · [❤️ Support](#support) · [🙏 Built on](#built-on) · [🛠️ Build](#build-from-source) · [🌿 This fork](#this-fork)**
 
 </div>
 
 ---
 
-Press connect. WayOut brings the entry up, loads the config list
+Press connect. SilanVPN brings the entry up, loads the config list
 through the tunnel, checks configs in random order, and the first one
 that answers serves. If you picked a country, the exit country is
 proven before it serves. No config browsing, no picking by hand
@@ -43,8 +43,8 @@ unless you want to.
 
 <div align="center">
 
-<a href="https://github.com/justVisiting992/WayOut/releases/download/v0.9.20.2-beta/WayOut-v0.9.20.2-beta-arm64-v8a.apk"><img alt="Download WayOut v0.9.20.2-beta arm64-v8a APK" src="https://img.shields.io/badge/DOWNLOAD-arm64--v8a_v0.9.20.2--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
-<a href="https://github.com/justVisiting992/WayOut/releases/download/v0.9.20.2-beta/WayOut-v0.9.20.2-beta-armeabi-v7a.apk"><img alt="Download WayOut v0.9.20.2-beta armeabi-v7a APK" src="https://img.shields.io/badge/DOWNLOAD-armeabi--v7a_v0.9.20.2--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
+<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.20.3-beta/SilanVPN-v0.9.20.3-beta-arm64-v8a.apk"><img alt="Download SilanVPN v0.9.20.3-beta arm64-v8a APK" src="https://img.shields.io/badge/DOWNLOAD-arm64--v8a_v0.9.20.3--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
+<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.20.3-beta/SilanVPN-v0.9.20.3-beta-armeabi-v7a.apk"><img alt="Download SilanVPN v0.9.20.3-beta armeabi-v7a APK" src="https://img.shields.io/badge/DOWNLOAD-armeabi--v7a_v0.9.20.3--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
 
 </div>
 
@@ -54,32 +54,26 @@ since 2015, and `armeabi-v7a` for older 32-bit ARM phones. If you
 are not sure, try arm64 first; it refuses to install on a phone
 that cannot run it, and then the armv7 one is yours. Android 10 is
 the floor for both: the bundled cores are built for it, so an older
-Android cannot install WayOut at all, armv7 or not. Older versions
+Android cannot install SilanVPN at all, armv7 or not. Older versions
 live on the
-**[releases page](https://github.com/justVisiting992/WayOut/releases)**.
+**[releases page](https://github.com/Ajalvip/SilanfastVPN/releases)**.
 Updates install over the old version and keep your settings and saved
 WARP identity.
 
+The app checks the releases of this repository by itself (prereleases
+included) and offers the exact APK for your phone's architecture.
+Service notices come from `announcements.json` in this repository.
+
 Verify your download: every release APK is signed with the same
 certificate, SHA-256 fingerprint
-`b18406d4cdbc2b867b85dbdcbcc92dbd7b06c5254342b87b16f77bc8f4754df6`.
-Check it with `apksigner verify --print-certs WayOut-*.apk` from the
-Android SDK build-tools. A different fingerprint is not a WayOut
-release.
+`d3ca898349e5c652fafd459e4e43262541b23665dad62675f1448a8393f3d973`.
+Check it with `apksigner verify --print-certs SilanVPN-*.apk` from
+the Android SDK build-tools. A different fingerprint is not a
+SilanVPN release.
 
 > [!CAUTION]
 > Do not clear the app data. That deletes the saved WARP identity,
 > and a fresh registration can be cut by the network.
-
-## <a id="screenshots"></a>📸 Screenshots
-
-| Dark | Light | AMOLED | پارسی |
-|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/01-main-dark.png" width="200"> | <img src="docs/screenshots/02-main-light.png" width="200"> | <img src="docs/screenshots/03-main-amoled.png" width="200"> | <img src="docs/screenshots/04-main-persian.png" width="200"> |
-
-| Exit country | IP cleanness | Speed test | Session steps |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/05-exit-country.png" width="200"> | <img src="docs/screenshots/06-ip-cleanness.png" width="200"> | <img src="docs/screenshots/07-speed-test.png" width="200"> | <img src="docs/screenshots/08-session-steps.png" width="200"> |
 
 ## <a id="features"></a>✨ Features
 
@@ -94,12 +88,11 @@ release.
 | 📶 | **Share on your network** | Other phones on the same Wi-Fi or hotspot join through a QR code. Port and username/password are yours to set. |
 | 🧭 | **Routing and split tunneling** | Iranian and local sites can go direct, ads are blocked, you choose which apps use the tunnel. Bypass LAN lives inside routing. |
 | 💧 | **IP cleanness** | Every exit is scored. The full check list is one tap away: safety score, risk, country, city, organization and ASN. |
-| 🚀 | **Speed test** | Delay, jitter, download and upload through the chain. Light by default, about 18 MB in total, or pick 20, 50, 100 or 500 MB download with half that upload, exact caps, cost stated before Start. The animated gauge draws download and upload as two glowing curves in their legend colors and finishes on DONE with both results on the scale. Closing and reopening the menu keeps a running or finished test. Changing the exit or disconnecting resets it, so old numbers never stand under a new exit. |
+| 🚀 | **Speed test** | Delay, jitter, download and upload through the chain. Light by default, or pick 20, 50, 100 or 500 MB download with half that upload, exact caps, cost stated before Start. Changing the exit or disconnecting resets it, so old numbers never stand under a new exit. |
 | 📈 | **Live traffic** | Speed and total counters with a graph, right on the main screen. |
 | 🪜 | **Session steps and log** | Every stage of the connection in plain words, and a full log to share when something goes wrong. |
 | 🦁 | **English, پارسی, 简体中文, Русский** | Full Persian translation with Vazirmatn and proper RTL layout, plus Simplified Chinese and Russian written naturally, not word-swapped. First launch follows the phone language. |
 | 🎨 | **Themes** | Dark, light, AMOLED true black, system, seven color accents and Material You. |
-| 📐 | **Responsive layout** | One column on phones. On landscape and tablets the power key sits left, with status, traffic and country in a scrollable right column. Logical heights never shrink to fit; short windows scroll instead of clipping. Rotating keeps open menus, unsaved settings, pasted links, scroll and expansion where they were. |
 | 📣 | **Announcements** | The maintainer can push a one-time message to installed apps from a public file in this repository. It appears once, in your language, after connecting. No new release needed to announce. |
 | 🔄 | **Updates and tile** | Checks GitHub releases, prereleases included, and offers the new APK. A Quick Settings tile connects without opening the app, and long-press opens the main window. |
 
@@ -113,19 +106,15 @@ flowchart LR
 ```
 
 1. **Entry.** Aether opens a WARP tunnel over MASQUE. HTTP/2 and
-   HTTP/3 are tested equally on a fresh network, neither first by
-   right, and the carriers alternate. The HTTP/3 road carries the
-   STUN opener: before the QUIC handshake, two ICE-style STUN
-   binding requests open the UDP flow, so a firewall that drops an
-   unrecognised UDP flow after a dozen packets lets the whole flow
-   through. If a road greets fine and then blackholes, while the
-   config list downloads or while configs are checked, WayOut
-   flips to the other carrier by itself and retries, a bounded
-   number of rounds. The carrier that carried real received
-   traffic leads next time, and a list that downloads whole
-   through the entry counts as that proof. SNI, fingerprint and
-   proven IPv4 or IPv6 gateways adapt per network. The saved WARP
-   identity is kept, so reconnects are fast.
+   HTTP/3 are tested equally on a fresh network, and the carriers
+   alternate. The HTTP/3 road carries the STUN opener: before the
+   QUIC handshake, two ICE-style STUN binding requests open the UDP
+   flow, so a firewall that drops an unrecognised UDP flow after a
+   dozen packets lets the whole flow through. If a road greets fine
+   and then blackholes, SilanVPN flips to the other carrier by
+   itself and retries, a bounded number of rounds. SNI, fingerprint
+   and proven IPv4 or IPv6 gateways adapt per network. The saved
+   WARP identity is kept, so reconnects are fast.
 2. **Exit.** Configs from the built-in list, your subscriptions, or
    your saved exits are checked through the entry. The first that
    answers, and proves the chosen country when one is set, becomes
@@ -137,7 +126,9 @@ flowchart LR
 
 The config list is fetched through the tunnel and cached on the
 phone, so a stale list still connects and refreshes in the
-background.
+background. SilanVPN routes its own GitHub traffic (update checks,
+announcements) through the tunnel while it is connected, and refuses
+the check instead of leaking when no tunnel road is ready.
 
 ## <a id="good-to-know"></a>⚠️ Good to know
 
@@ -163,30 +154,34 @@ background.
   BitTorrent goes direct, ads and UDP to port 443 are blocked, and
   names for direct sites are resolved by the phone's own DNS.
   Everything else is resolved and carried through the chain.
+- A DNS leak test shows the exit resolver (often Google or
+  Cloudflare), because the exit resolves foreign names. That is the
+  honest cost of the road that loads everything.
 
 </details>
 
 ## <a id="support"></a>❤️ Support Me
 
-WayOut is free and independent, made by one developer. Keeping it
+SilanVPN is free and independent, made by one developer. Keeping it
 alive takes a lot of time and effort. If it helped you, please
-consider a donation.
+consider a donation — the same addresses live inside the app
+(About → Support us).
 
 | Coin | Network | Address |
 |---|---|---|
-| USDT | TRC20 | `TM1af8sE86r61wqwpuicD46EK622FWDnut` |
-| USDT | BEP20 | `0xfbd156D521455C7438BB13112dDaEF7dD172a3e2` |
-| TON (GRAM) | TON | `UQDZaSqKVzSfV3LRy6zYwKjyaM02jKxVDFkvqFw-p4KH7Bp5` |
+| Ton (Gram) 💎 | TON | `UQBYoH2jHbLQMeDHdlvaCOSK-RLcO7ISQ-1clNUgumebZuah` |
+| Tron (TRX) 🔥 | Tron | `TCHSSg5uB7yxJr5fZW5QDNtoZPXRTpCjjM` |
+| ETH (Ethereum) ⭐ | Ethereum | `0x86837B715a824c986Fbf7b4935CA401088D5ECf9` |
 
 Check the network before sending. Crypto sent on the wrong network
 can be lost for good.
 
 ## <a id="built-on"></a>🙏 Built on
 
-WayOut stands on proven work by others, copied and adapted with
+SilanVPN stands on proven work by others, copied and adapted with
 credit:
 
-| Project | What WayOut takes from it |
+| Project | What SilanVPN takes from it |
 |---|---|
 | [PattNG](https://github.com/patterniha/PattNG) by patterniha | Tunnel methods, config checking, routing and DNS system |
 | [Aether](https://github.com/CluvexStudio/Aether) by CluvexStudio, in patterniha's fork | The WARP MASQUE entry |
@@ -199,21 +194,26 @@ credit:
 Bundled components are fetched at build time at pinned versions:
 AndroidLibXrayLite v26.12.20, Aether v2.5.4, Zeptun v1.1.3 and
 hev-socks5-tunnel 2.20.0 (hev-r6). The QR scanner uses AndroidX
-CameraX 1.5.3 and ZXing core 3.5.4, and the fonts are Vazirmatn
-and Rajdhani. Their license texts are in the
-[`licenses/`](licenses/) folder.
+CameraX and ZXing, and the fonts are Vazirmatn and Rajdhani. Their
+license texts are in the [`licenses/`](licenses/) folder.
 
-## 🔨 Build from source
+SilanVPN is a fork of
+[WayOut](https://github.com/justVisiting992/WayOut) by
+[justVisiting992](https://github.com/justVisiting992), under
+AGPL-3.0-only, and keeps the upstream attribution in `NOTICE`,
+[`docs/provenance.md`](docs/provenance.md) and the app About screen.
+
+## <a id="build-from-source"></a>🔨 Build from source
 
 You need JDK 17 and the Android SDK (platform 35, build-tools
 35.0.0). The Gradle wrapper is committed, so no Gradle install is
 needed.
 
 ```sh
-git clone https://github.com/justVisiting992/WayOut.git
-cd WayOut
+git clone https://github.com/Ajalvip/SilanfastVPN.git
+cd SilanfastVPN
 ./scripts/fetch-cores.sh
-./gradlew :app:testDebugUnitTest :app:assembleDebug
+./gradlew :app:assembleRelease
 ```
 
 `scripts/fetch-cores.sh` downloads the pinned native cores listed
@@ -226,20 +226,41 @@ its sha256 pin, and places them where the build expects them:
 `app/src/main/jniLibs/armeabi-v7a/`. It also downloads the current
 Collector exit list into `app/src/main/assets/mixed_seed.txt`, the
 built-in seed list a fresh install falls back to when its first
-list download fails. Those files are gitignored and
-never committed. The same script runs in CI, so a local build and
-the GitHub Actions build bundle the exact same cores. The debug
-APKs land at `app/build/outputs/apk/debug/`, one per ABI. Release
-builds are signed in GitHub Actions only; a local release build
-without the keystore stays unsigned on purpose.
+list download fails. Those files are gitignored and never committed.
+
+The launcher icons, fonts and flag assets decode from `app/icon/`,
+`app/font/` and `app/flags/` at configuration time — no manual step.
+`scripts/check-version.sh` and `scripts/verify-apk.sh` gate versions
+and verify a built APK. Sign release builds with your own keystore
+(see `signingConfigs` in [`app/build.gradle.kts`](app/build.gradle.kts));
+the release signing key is private and never lives in this
+repository.
+
+## <a id="this-fork"></a>🌿 This fork
+
+SilanVPN changes only identity and distribution relative to upstream
+WayOut — the engine, its cores and its settings are untouched:
+
+- The SilanVPN brand and a new launcher icon (the shield logo),
+  across all densities, round and adaptive layers.
+- Update, announcement and About links point to this repository, so
+  the app serves itself from here.
+- The Telegram channel row and its translations are removed.
+- The support wallet addresses above.
+
+Everything else follows upstream. Fork rules this repository follows
+live in [`FORKING.md`](FORKING.md) and
+[`docs/provenance.md`](docs/provenance.md).
 
 ## 📄 License
 
-WayOut is free software under the GNU Affero General Public License
-version 3. The full text is in the [`LICENSE`](LICENSE) file.
+SilanVPN is free software under the GNU Affero General Public License
+version 3, like upstream WayOut. The full text is in the
+[`LICENSE`](LICENSE) file. If you run a modified version, the license
+requires you to offer its source too.
 
 <div align="center">
 
-**WayOut** · seamless connection, one tap · [⬆️ Back to top](#wayout)
+**SilanVPN** · seamless connection, one tap · [⬆️ Back to top](#silanvpn)
 
 </div>

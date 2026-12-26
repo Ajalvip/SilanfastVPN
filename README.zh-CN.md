@@ -11,7 +11,7 @@
 入口是走 MASQUE 的 WARP 隧道，你的代理配置串在它后面做出口。
 出口永远不会被直连，所有流量都先经过入口。
 
-[![Version](https://img.shields.io/badge/version-v0.9.20.2--beta-0ea472?style=for-the-badge&labelColor=404040)](https://github.com/justVisiting992/WayOut/releases/tag/v0.9.20.2-beta)
+[![Version](https://img.shields.io/badge/version-v0.9.20.3--beta-0ea472?style=for-the-badge&labelColor=404040)](https://github.com/Ajalvip/SilanfastVPN/releases/tag/v0.9.20.3-beta)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange?style=for-the-badge&labelColor=404040)](LICENSE)
 
 ![Entry](https://img.shields.io/badge/ENTRY-WARP_MASQUE-00838F?style=for-the-badge&labelColor=404040)
@@ -41,8 +41,8 @@
 
 <div align="center">
 
-<a href="https://github.com/justVisiting992/WayOut/releases/download/v0.9.20.2-beta/WayOut-v0.9.20.2-beta-arm64-v8a.apk"><img alt="Download WayOut v0.9.20.2-beta arm64-v8a APK" src="https://img.shields.io/badge/DOWNLOAD-arm64--v8a_v0.9.20.2--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
-<a href="https://github.com/justVisiting992/WayOut/releases/download/v0.9.20.2-beta/WayOut-v0.9.20.2-beta-armeabi-v7a.apk"><img alt="Download WayOut v0.9.20.2-beta armeabi-v7a APK" src="https://img.shields.io/badge/DOWNLOAD-armeabi--v7a_v0.9.20.2--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
+<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.20.3-beta/SilanVPN-v0.9.20.3-beta-arm64-v8a.apk"><img alt="Download SilanVPN v0.9.20.3-beta arm64-v8a APK" src="https://img.shields.io/badge/DOWNLOAD-arm64--v8a_v0.9.20.3--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
+<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.20.3-beta/SilanVPN-v0.9.20.3-beta-armeabi-v7a.apk"><img alt="Download SilanVPN v0.9.20.3-beta armeabi-v7a APK" src="https://img.shields.io/badge/DOWNLOAD-armeabi--v7a_v0.9.20.3--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
 
 </div>
 
@@ -57,7 +57,7 @@ arm64；装不上的手机会直接拒绝安装，那时再换 armv7 版。两�
 
 下载后可以验一下真伪：每个版本的 APK 都用同一张证书签名，
 SHA-256 指纹是
-`b18406d4cdbc2b867b85dbdcbcc92dbd7b06c5254342b87b16f77bc8f4754df6`。
+`d3ca898349e5c652fafd459e4e43262541b23665dad62675f1448a8393f3d973`。
 用 Android SDK build-tools 里的
 `apksigner verify --print-certs WayOut-*.apk` 就能查。指纹对不上，
 就不是 WayOut 的正式发布。
@@ -159,9 +159,9 @@ WayOut 完全免费、独立开发，背后只有我一个开发者。把它维�
 
 | 币种 | 网络 | 地址 |
 |---|---|---|
-| USDT | TRC20 | `TM1af8sE86r61wqwpuicD46EK622FWDnut` |
-| USDT | BEP20 | `0xfbd156D521455C7438BB13112dDaEF7dD172a3e2` |
-| TON (GRAM) | TON | `UQDZaSqKVzSfV3LRy6zYwKjyaM02jKxVDFkvqFw-p4KH7Bp5` |
+| Ton (Gram) 💎 | TON | `UQBYoH2jHbLQMeDHdlvaCOSK-RLcO7ISQ-1clNUgumebZuah` |
+| Tron (TRX) 🔥 | Tron | `TCHSSg5uB7yxJr5fZW5QDNtoZPXRTpCjjM` |
+| ETH (Ethereum) ⭐ | Ethereum | `0x86837B715a824c986Fbf7b4935CA401088D5ECf9` |
 
 > [!CAUTION]
 > 转账前请核对网络。选错网络发出的加密货币，可能就永远找不回来了。

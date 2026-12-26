@@ -12,7 +12,7 @@
 выхода. К выходу напрямую соединение никогда не идёт. Сначала всё
 проходит через вход.
 
-[![Version](https://img.shields.io/badge/version-v0.9.20.2--beta-0ea472?style=for-the-badge&labelColor=404040)](https://github.com/justVisiting992/WayOut/releases/tag/v0.9.20.2-beta)
+[![Version](https://img.shields.io/badge/version-v0.9.20.3--beta-0ea472?style=for-the-badge&labelColor=404040)](https://github.com/Ajalvip/SilanfastVPN/releases/tag/v0.9.20.3-beta)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange?style=for-the-badge&labelColor=404040)](LICENSE)
 
 ![Entry](https://img.shields.io/badge/ENTRY-WARP_MASQUE-00838F?style=for-the-badge&labelColor=404040)
@@ -44,8 +44,8 @@
 
 <div align="center">
 
-<a href="https://github.com/justVisiting992/WayOut/releases/download/v0.9.20.2-beta/WayOut-v0.9.20.2-beta-arm64-v8a.apk"><img alt="Download WayOut v0.9.20.2-beta arm64-v8a APK" src="https://img.shields.io/badge/DOWNLOAD-arm64--v8a_v0.9.20.2--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
-<a href="https://github.com/justVisiting992/WayOut/releases/download/v0.9.20.2-beta/WayOut-v0.9.20.2-beta-armeabi-v7a.apk"><img alt="Download WayOut v0.9.20.2-beta armeabi-v7a APK" src="https://img.shields.io/badge/DOWNLOAD-armeabi--v7a_v0.9.20.2--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
+<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.20.3-beta/SilanVPN-v0.9.20.3-beta-arm64-v8a.apk"><img alt="Download SilanVPN v0.9.20.3-beta arm64-v8a APK" src="https://img.shields.io/badge/DOWNLOAD-arm64--v8a_v0.9.20.3--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
+<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.20.3-beta/SilanVPN-v0.9.20.3-beta-armeabi-v7a.apk"><img alt="Download SilanVPN v0.9.20.3-beta armeabi-v7a APK" src="https://img.shields.io/badge/DOWNLOAD-armeabi--v7a_v0.9.20.3--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
 
 </div>
 
@@ -64,7 +64,7 @@ ARM-телефонов. Если не уверены, сначала попро�
 
 Проверьте скачанный файл: все релизные APK подписаны одним и тем же
 сертификатом, его отпечаток SHA-256:
-`b18406d4cdbc2b867b85dbdcbcc92dbd7b06c5254342b87b16f77bc8f4754df6`.
+`d3ca898349e5c652fafd459e4e43262541b23665dad62675f1448a8393f3d973`.
 Проверить можно командой `apksigner verify --print-certs WayOut-*.apk`
 из build-tools Android SDK. Другой отпечаток означает, что это не
 релиз WayOut.
@@ -177,9 +177,9 @@ WayOut бесплатный и независимый, его делает од�
 
 | Монета | Сеть | Адрес |
 |---|---|---|
-| USDT | TRC20 | `TM1af8sE86r61wqwpuicD46EK622FWDnut` |
-| USDT | BEP20 | `0xfbd156D521455C7438BB13112dDaEF7dD172a3e2` |
-| TON (GRAM) | TON | `UQDZaSqKVzSfV3LRy6zYwKjyaM02jKxVDFkvqFw-p4KH7Bp5` |
+| Ton (Gram) 💎 | TON | `UQBYoH2jHbLQMeDHdlvaCOSK-RLcO7ISQ-1clNUgumebZuah` |
+| Tron (TRX) 🔥 | Tron | `TCHSSg5uB7yxJr5fZW5QDNtoZPXRTpCjjM` |
+| ETH (Ethereum) ⭐ | Ethereum | `0x86837B715a824c986Fbf7b4935CA401088D5ECf9` |
 
 Перед отправкой проверьте сеть. Криптовалюта, отправленная не в той
 сети, может пропасть навсегда.

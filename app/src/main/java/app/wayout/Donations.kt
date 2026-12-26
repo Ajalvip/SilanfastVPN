@@ -33,27 +33,28 @@ data class DonationEntry(
 object Donations {
 
     val ENTRIES: List<DonationEntry> = listOf(
-        // Supplied by Arman 2026-12-21. Checksums verified:
-        // TRON Base58Check, BEP20 EIP-55 casing, and TON
+        // Supplied 2026-12-26 (user order: replace the three
+        // wallets). Checksums verified before landing: TRON
+        // Base58Check, ETH EIP-55 casing, and TON
         // friendly-address CRC16. Keep every character exact.
         DonationEntry(
-            coin = "USDT",
-            network = "TRC20",
-            address = "TM1af8sE86r61wqwpuicD46EK622FWDnut",
+            coin = "TRX",
+            network = "Tron",
+            address = "TCHSSg5uB7yxJr5fZW5QDNtoZPXRTpCjjM",
         ),
         DonationEntry(
-            coin = "USDT",
-            network = "BEP20",
-            address = "0xfbd156D521455C7438BB13112dDaEF7dD172a3e2",
+            coin = "ETH",
+            network = "Ethereum",
+            address = "0x86837B715a824c986Fbf7b4935CA401088D5ECf9",
         ),
-        // Native coin of the TON network, renamed GRAM:
-        // both names stand so donors recognise it either
-        // way (user order 2026-12-21).
+        // Native coin of the TON network, renamed GRAM: both
+        // names stand so donors recognise it either way
+        // (user order 2026-12-21).
         DonationEntry(
             coin = "TON (GRAM)",
             network = "TON",
             address =
-                "UQDZaSqKVzSfV3LRy6zYwKjyaM02jKxVDFkvqFw-p4KH7Bp5",
+                "UQBYoH2jHbLQMeDHdlvaCOSK-RLcO7ISQ-1clNUgumebZuah",
         ),
     )
 

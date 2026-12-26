@@ -39,21 +39,22 @@ class DonationsTest {
 
     @Test
     fun suppliedEntriesStandExactAndRender() {
-        // Coin, network and address exactly as Arman supplied
-        // them, checksums verified before entry: TRON
-        // Base58Check, BEP20 EIP-55, TON CRC16.
+        // Coin, network and address exactly as supplied
+        // 2026-12-26 (user order: replace the three wallets),
+        // checksums verified before entry: TRON Base58Check,
+        // ETH EIP-55, TON CRC16.
         val expected = listOf(
             DonationEntry(
-                "USDT", "TRC20",
-                "TM1af8sE86r61wqwpuicD46EK622FWDnut",
+                "TRX", "Tron",
+                "TCHSSg5uB7yxJr5fZW5QDNtoZPXRTpCjjM",
             ),
             DonationEntry(
-                "USDT", "BEP20",
-                "0xfbd156D521455C7438BB13112dDaEF7dD172a3e2",
+                "ETH", "Ethereum",
+                "0x86837B715a824c986Fbf7b4935CA401088D5ECf9",
             ),
             DonationEntry(
                 "TON (GRAM)", "TON",
-                "UQDZaSqKVzSfV3LRy6zYwKjyaM02jKxVDFkvqFw-p4KH7Bp5",
+                "UQBYoH2jHbLQMeDHdlvaCOSK-RLcO7ISQ-1clNUgumebZuah",
             ),
         )
         assertEquals(expected, Donations.ENTRIES)
@@ -100,7 +101,7 @@ class DonationsTest {
         // smaller subtitle, heart on the physical left
         // spanning both lines in every language.
         assertTrue(main.contains("L10n.t(\"Support Me\")"))
-        assertTrue(main.contains("L10n.t(\"WayOut needs your love\")"))
+        assertTrue(main.contains("L10n.t(\"SilanVPN needs your love\")"))
         assertTrue(
             main.contains("layoutDirection = View.LAYOUT_DIRECTION_LTR"),
         )
@@ -125,7 +126,7 @@ class DonationsTest {
         )
         assertTrue(!main.contains("wayout-donation-qr"))
         val message = main.indexOf(
-            "WayOut is free and independent, made by one " +
+            "SilanVPN is free and independent, made by one " +
                 "developer.",
         )
         val entryLoop = main.indexOf("for (entry in entries) {")
@@ -169,8 +170,8 @@ class DonationsTest {
             "Support",
             "Not now",
             "Please wait a few seconds",
-            "WayOut needs your love",
-            "WayOut is free and independent, made by one developer. Keeping it alive takes a lot of time and effort. If it helped you, please consider a donation.",
+            "SilanVPN needs your love",
+            "SilanVPN is free and independent, made by one developer. Keeping it alive takes a lot of time and effort. If it helped you, please consider a donation.",
             "Donation addresses are coming soon.",
             "Copy address",
             "Address copied",
