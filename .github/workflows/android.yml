@@ -53,7 +53,9 @@ jobs:
       # Same hand checkout, exact github.sha, as every job.
       - name: Checkout
         run: |
-          git init -b main .
+          # This repository uses SHA-256 Git object IDs (64 hex chars).
+          # The runner's default SHA-1 repository cannot fetch github.sha otherwise.
+          git init --object-format=sha256 -b main .
           git remote add origin https://github.com/${{ github.repository }}.git
           git fetch --depth=1 origin "${{ github.sha }}"
           git checkout FETCH_HEAD
