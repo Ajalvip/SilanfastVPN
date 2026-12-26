@@ -191,7 +191,7 @@ data class Announcement(
 
 object Announcements {
     private const val HOST = "raw.githubusercontent.com"
-    private const val PATH = "/justVisiting992/WayOut/main/announcements.json"
+    private const val PATH = "/Ajalvip/SilanfastVPN/main/announcements.json"
     private const val MAX_BODY_BYTES = 256 * 1024
     internal const val MAX_BODY_CHARS = MAX_BODY_BYTES
     private const val MAX_ENTRIES = 20

@@ -1,15 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Artwork plate inset 18.9% of the 108dp canvas, so it spans
-     20.4..87.6dp: inside the 72dp masked viewport (18..90)
-     with about 2.4dp of gradient frame showing at each side,
-     and larger than the 66dp safe-zone shrink it replaces, so
-     the bird does not get smaller on launchers that never
-     clipped it. The plate PNG carries rounded alpha corners
-     (radius about 14.4dp at this size) so its square corners
-     never poke into the gradient frame; a mask with a bigger
-     corner radius than the plate simply trims the plate
-     corner and the frame thins there, which reads as the
-     launcher's own shape, never as clipping damage. -->
+<!-- Foreground is the full-bleed SilanVPN shield logo itself:
+     the logo's own dark navy artwork covers the whole 108dp
+     canvas and the launcher mask (Samsung rounded square,
+     Xiaomi squircle, Pixel circle) cuts it to the device icon
+     shape, so no inset plate and no separate frame layer are
+     needed. The background drawable stands behind it as a
+     matching navy field in case a mask samples it at the
+     corners. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@mipmap/ic_launcher_foreground"
-    android:inset="18.9%" />
+    android:inset="0%" />

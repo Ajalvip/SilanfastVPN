@@ -14,7 +14,7 @@ import java.net.URL
 /**
  * Update checker, copied from HWA Converter's UpdateChecker.kt and
  * adapted at the seams (named adaptations):
- * - Repository is justVisiting992/WayOut, User-Agent WayOut.
+ * - Repository is Ajalvip/SilanfastVPN, User-Agent WayOut.
  * - No coroutines in WayOut: check() is blocking, callers run it on
  *   a background thread.
  * - Network road: HWA talks direct, its app has no tunnel. WayOut
@@ -87,7 +87,7 @@ sealed interface UpdateCheckResult {
 }
 
 object UpdateChecker {
-    const val REPO_URL = "https://github.com/justVisiting992/WayOut"
+    const val REPO_URL = "https://github.com/Ajalvip/SilanfastVPN"
     const val RELEASES_URL = "$REPO_URL/releases"
     // The list, not /releases/latest: latest excludes
     // prereleases, and beta releases are prereleases the
@@ -95,7 +95,7 @@ object UpdateChecker {
     // published releases are plenty to hold the highest
     // version, and the body stays small on Iranian data.
     private const val RELEASES_PATH =
-        "/repos/justVisiting992/WayOut/releases?per_page=10"
+        "/repos/Ajalvip/SilanfastVPN/releases?per_page=10"
     private const val MAX_BODY_BYTES = 1024 * 1024
     private val KNOWN_ABIS = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 
