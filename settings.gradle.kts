@@ -14,5 +14,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "WayOut"
+rootProject.name = "SilanVPN"
 include(":app")
