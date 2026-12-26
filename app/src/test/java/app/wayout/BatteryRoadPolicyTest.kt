@@ -90,10 +90,14 @@ class BatteryRoadPolicyTest {
             ?: error("drawable dir not found from ${File(".").absolutePath}")
         assertFalse(File(dir, "ic_launcher_ring.xml").exists())
         val background = File(dir, "ic_launcher_background.xml").readText()
-        assertTrue(background.contains("#12C2C8"))
-        assertTrue(background.contains("#FF8A3D"))
+        // The fork's own shield icon: near-black navy backdrop
+        // matching the logo field, full bleed to every edge.
+        assertTrue(background.contains("#000007"))
         val inset = File(dir, "ic_launcher_foreground_inset.xml").readText()
-        assertTrue(inset.contains("android:inset=\"18.9%\""))
+        // The fork's shield artwork is full bleed: the color
+        // foreground carries no inset plate (0%), and only the
+        // monochrome glyph keeps the 18.9% plate inset below.
+        assertTrue(inset.contains("android:inset=\"0%\""))
         val framed = File(dir, "ic_launcher_foreground_framed.xml").readText()
         assertFalse(framed.contains("ic_launcher_ring"))
         // Themed icons: every launcher that tints icons

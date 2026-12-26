@@ -2182,6 +2182,7 @@ object Engine {
             sessionRouting = result.routingActive
             val dropped = buildList {
                 if (result.droppedLan) add("LAN sharing")
+                if (result.droppedManualDns) add("manual DNS choice")
                 if (result.droppedManualBypass) add("manual bypass list")
                 if (result.droppedManualGeo) add("manual geo entries")
                 if (result.droppedRouting) add("routing")
@@ -3719,14 +3720,14 @@ object Engine {
         LivingLog.log("APP", if (enabled) "routing turned on" else "routing turned off")
     }
 
-    // Manual bypass (ManualRouting): the stored text is the
-    // user's own list, so it is never logged, only its parsed
-    // counts. CoreManager re-reads it at every serving build,
-    // so an exit switch or reconnect picks up an edit; nothing
-    // polls beside live traffic. The user-chosen DNS feature
-    // was removed completely on 2026-12-26: its old preference
-    // keys are never read again and stand ignored on upgrade,
-    // harmless beside the v0.9.19 road (DnsConfig).
+    // Manual bypass and manual DNS (ManualRouting): the stored
+    // text is the user's own list, so it is never logged, only
+    // its parsed counts. Fresh installs read empty and auto; a
+    // stale or unknown stored mode reads back as auto, and a
+    // stale oversized list is capped at parse time in the core,
+    // never silently trimmed here. CoreManager re-reads these at
+    // every serving build, so an exit switch or reconnect picks
+    // up an edit; nothing polls beside live traffic.
     fun manualBypass(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .safeString(KEY_MANUAL_BYPASS, "") ?: ""
@@ -3739,6 +3740,72 @@ object Engine {
             "APP", "manual bypass list saved",
             mapOf(
                 "entries" to parsed.entries.toString(),
+                "invalid" to parsed.invalid.size.toString(),
+            ),
+        )
+    }
+
+    fun manualDnsMode(context: Context): String {
+        val mode = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .safeString(KEY_MANUAL_DNS_MODE, "auto")?.trim()?.lowercase() ?: "auto"
+        return if (mode in setOf("auto", "cloudflare", "google", "quad9", "adguard", "verisign", "dyn", "custom")) mode else "auto"
+    }
+
+    fun setManualDnsMode(context: Context, mode: String) {
+        val normalized = mode.trim().lowercase()
+        val stored = if (normalized in setOf("auto", "cloudflare", "google", "quad9", "adguard", "verisign", "dyn", "custom")) {
+            normalized
+        } else {
+            "auto"
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_MANUAL_DNS_MODE, stored).apply()
+        LivingLog.log("APP", "manual dns mode saved", mapOf("mode" to stored))
+    }
+
+    fun manualDnsCustom(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .safeString(KEY_MANUAL_DNS_CUSTOM, "") ?: ""
+
+    fun setManualDnsCustom(context: Context, text: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_MANUAL_DNS_CUSTOM, text).apply()
+        val parsed = ManualRouting.parseDns(text, forRemote = true)
+        LivingLog.log(
+            "APP", "manual dns custom list saved",
+            mapOf(
+                "servers" to parsed.servers.size.toString(),
+                "invalid" to parsed.invalid.size.toString(),
+            ),
+        )
+    }
+
+    fun domesticDnsMode(context: Context): String {
+        val mode = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .safeString(KEY_DOMESTIC_DNS_MODE, "system")?.trim()?.lowercase() ?: "system"
+        return if (mode in DOMESTIC_DNS_MODES) mode else "system"
+    }
+
+    fun setDomesticDnsMode(context: Context, mode: String) {
+        val normalized = mode.trim().lowercase()
+        val stored = if (normalized in DOMESTIC_DNS_MODES) normalized else "system"
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_DOMESTIC_DNS_MODE, stored).apply()
+        LivingLog.log("APP", "domestic dns mode saved", mapOf("mode" to stored))
+    }
+
+    fun domesticDnsCustom(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .safeString(KEY_DOMESTIC_DNS_CUSTOM, "") ?: ""
+
+    fun setDomesticDnsCustom(context: Context, text: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_DOMESTIC_DNS_CUSTOM, text).apply()
+        val parsed = ManualRouting.parseDns(text, forRemote = false)
+        LivingLog.log(
+            "APP", "domestic dns custom list saved",
+            mapOf(
+                "servers" to parsed.servers.size.toString(),
                 "invalid" to parsed.invalid.size.toString(),
             ),
         )
@@ -4118,8 +4185,8 @@ object Engine {
         // longer carries must not ride into the download URL:
         // every geo fetch would fail against a dead repo and
         // the settings row would name a source no picker
-        // holds. Unknown reads as the default; the stored
-        // value itself is left alone
+        // holds. Unknown reads as the default, the manual DNS
+        // mode rule; the stored value itself is left alone
         // until the user picks again.
         val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .safeString(KEY_GEO_SOURCE, GeoAssets.DEFAULT_SOURCE)
@@ -12896,6 +12963,11 @@ object Engine {
     private const val KEY_COUNTRY = "country"
     private const val KEY_ROUTING_ENABLED = "routing_enabled"
     private const val KEY_MANUAL_BYPASS = "manual_bypass"
+    private const val KEY_MANUAL_DNS_MODE = "manual_dns_mode"
+    private const val KEY_MANUAL_DNS_CUSTOM = "manual_dns_custom"
+    private const val KEY_DOMESTIC_DNS_MODE = "domestic_dns_mode"
+    private const val KEY_DOMESTIC_DNS_CUSTOM = "domestic_dns_custom"
+    private val DOMESTIC_DNS_MODES = setOf("system", "alidns", "electro", "radar", "shecan", "yandex", "custom")
     private const val KEY_BYPASS_LAN = "bypass_lan"
     private const val KEY_MODE = "pref_mode"
     private const val KEY_KILL_SWITCH = "pref_kill_switch"

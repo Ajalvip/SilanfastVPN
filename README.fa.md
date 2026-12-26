@@ -14,7 +14,7 @@
 خروجی. خروجی هیچ‌وقت مستقیم گرفته نمی‌شود و همهٔ داده‌ها اول از
 ورودی رد می‌شوند.
 
-[![Version](https://img.shields.io/badge/version-v0.9.20.3--beta-0ea472?style=for-the-badge&labelColor=404040)](https://github.com/Ajalvip/SilanfastVPN/releases/tag/v0.9.20.3-beta)
+[![Version](https://img.shields.io/badge/version-v0.9.21--beta-0ea472?style=for-the-badge&labelColor=404040)](https://github.com/Ajalvip/SilanfastVPN/releases/tag/v0.9.21-beta)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange?style=for-the-badge&labelColor=404040)](LICENSE)
 
 ![Entry](https://img.shields.io/badge/ENTRY-WARP_MASQUE-00838F?style=for-the-badge&labelColor=404040)
@@ -49,8 +49,8 @@
 
 <div align="center">
 
-<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.20.3-beta/SilanVPN-v0.9.20.3-beta-arm64-v8a.apk"><img alt="Download SilanVPN v0.9.20.3-beta arm64-v8a APK" src="https://img.shields.io/badge/DOWNLOAD-arm64--v8a_v0.9.20.3--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
-<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.20.3-beta/SilanVPN-v0.9.20.3-beta-armeabi-v7a.apk"><img alt="Download SilanVPN v0.9.20.3-beta armeabi-v7a APK" src="https://img.shields.io/badge/DOWNLOAD-armeabi--v7a_v0.9.20.3--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
+<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.21-beta/SilanVPN-v0.9.21-beta-arm64-v8a.apk"><img alt="Download SilanVPN v0.9.21-beta arm64-v8a APK" src="https://img.shields.io/badge/DOWNLOAD-arm64--v8a_v0.9.21--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
+<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.21-beta/SilanVPN-v0.9.21-beta-armeabi-v7a.apk"><img alt="Download SilanVPN v0.9.21-beta armeabi-v7a APK" src="https://img.shields.io/badge/DOWNLOAD-armeabi--v7a_v0.9.21--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
 
 </div>
 
@@ -90,7 +90,7 @@ WARP سر جایش می‌ماند.
 | 🛡️ | **VPN یا فقط پروکسی** | VPN برای کل گوشی، یا فقط یک SOCKS پروکسی محلی بدون دسترسی VPN. |
 | 🔒 | **Kill switch و always-on** | در حالت VPN، ترافیک در زمان جست‌وجو، چرخش یا شکست نگه داشته می‌شود و مستقیم نشت نمی‌کند. راهنمای always-on تنظیمات VPN اندروید را باز می‌کند. اپ‌های bypass اسپلیت‌تونل به انتخاب شما مستقیم می‌مانند. |
 | 📶 | **اشتراک‌گذاری روی شبکهٔ خودتان** | گوشی‌های دیگر روی همان Wi‑Fi یا هات‌اسپات با یک QR می‌پیوندند. پورت و نام‌کاربری/رمز دست شماست. |
-| 🧭 | **مسیریابی و اسپلیت‌تونل** | سایت‌های ایرانی و محلی می‌توانند مستقیم بروند، تبلیغات مسدود می‌شود و خودتان انتخاب می‌کنید کدام اپ‌ها از تونل استفاده کنند. bypass LAN داخل مسیریابی است. |
+| 🧭 | **مسیریابی، DNS و اسپلیت‌تونل** | سایت‌های ایرانی و محلی می‌توانند مستقیم بروند، تبلیغات مسدود می‌شود و خودتان انتخاب می‌کنید کدام اپ‌ها از تونل استفاده کنند. پنل «مسیریابی و DNS» رزولور راه دور را برمی‌گزیند (خودکار، Cloudflare، Google، Quad9، AdGuard، Verisign، Dyn یا فهرست خودتان) و رزولور داخلی را (سیستم، الکترو، رادار گیم، شکن، Yandex، AliDNS یا فهرست خودتان) و دکمهٔ «آزمایش DNS» هر مسیر را اثبات می‌کند. bypass LAN داخل مسیریابی است. |
 | 💧 | **پاکیزگی IP** | هر خروجی امتیازدهی می‌شود. فهرست کامل چک با یک ضربه در دسترس است: امتیاز ایمنی، ریسک، کشور، شهر، سازمان و ASN. |
 | 🚀 | **تست سرعت** | تأخیر، jitter، دانلود و آپلود از دل زنجیره. به‌صورت پیش‌فرض سبک، یا انتخاب ۲۰، ۵۰، ۱۰۰ یا ۵۰۰ مگابایت دانلود با نصفش آپلود، سقف‌های دقیق و اعلام حجم قبل از شروع. تغییر خروجی یا قطع اتصال آن را صفر می‌کند تا عدد کهنه زیر خروجی تازه ننشیند. |
 | 📈 | **ترافیک زنده** | شمارندهٔ سرعت و حجم با نمودار، درست روی صفحهٔ اصلی. |
@@ -125,6 +125,9 @@ flowchart LR
 3. **تونل.** Zeptun ترافیک گوشی را به هستهٔ Xray می‌برد که آن را از
    دل خروجیِ زنجیره‌شده پشت ورودی عبور می‌دهد. اگر خروجی کند شود، یک
    یدکی آماده جایش را می‌گیرد. خروجی پین‌شده هیچ‌وقت عوض نمی‌شود.
+   انتخاب‌های DNS در پنل «مسیریابی و DNS» شکل مسیر رزولور را می‌سازند:
+   FakeDNS و ربودن پورت ۵۳ نام‌ها را داخل هسته جواب می‌دهند، رزولور
+   راه دور انتخابی از دل زنجیره می‌رود و نام‌های داخلی مستقیم حل می‌شوند.
 
 فهرست کانفیگ‌ها از دل تونل گرفته و روی گوشی cache می‌شود، پس فهرست
 کهنه هم وصل می‌شود و در پس‌زمینه تازه می‌شود. SilanVPN ترافیک
@@ -153,11 +156,12 @@ flowchart LR
   از انتخاب‌های مسیریابی و اسپلیت‌تونل شما بپرد.
 - با روشن بودن مسیریابی، سایت‌ها و آدرس‌های ایرانی و محلی مستقیم می‌روند،
   BitTorrent مستقیم می‌رود، تبلیغات و UDP به پورت ۴۴۳ مسدود است و نامِ
-  سایت‌های مستقیم با DNS خود گوشی حل می‌شود. بقیه از دل زنجیره حل و
-  حمل می‌شوند.
-- تست نشت DNS، DNS خروجی را نشان می‌دهد (اغلب گوگل یا Cloudflare)،
-  چون نام‌های خارجی را خروجی حل می‌کند. این بهای صادقانهٔ مسیری است
-  که همه‌چیز را باز می‌کند.
+  سایت‌های مستقیم با انتخاب DNS داخلی حل می‌شود — روی «سیستم» رزولور خود
+  گوشی، یا سرور داخلی انتخابی. بقیه از دل زنجیره حل و حمل می‌شوند و
+  انتخاب DNS راه دور روی همان سوار است.
+- تست نشت DNS، رزولوری را نشان می‌دهد که انتخاب DNS راه دور برمی‌گزیند
+  (روی «خودکار» رزولور خروجی، اغلب گوگل یا Cloudflare). دکمهٔ «آزمایش
+  DNS» پنل «مسیریابی و DNS» هر سرور انتخابی را پیش از اعتماد اثبات می‌کند.
 
 </details>
 

@@ -12,7 +12,7 @@ A WARP entry over MASQUE, your proxy config chained behind it as the
 exit. The exit is never dialed directly. Everything passes through
 the entry first.
 
-[![Version](https://img.shields.io/badge/version-v0.9.20.3--beta-0ea472?style=for-the-badge&labelColor=404040)](https://github.com/Ajalvip/SilanfastVPN/releases/tag/v0.9.20.3-beta)
+[![Version](https://img.shields.io/badge/version-v0.9.21--beta-0ea472?style=for-the-badge&labelColor=404040)](https://github.com/Ajalvip/SilanfastVPN/releases/tag/v0.9.21-beta)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange?style=for-the-badge&labelColor=404040)](LICENSE)
 
 ![Entry](https://img.shields.io/badge/ENTRY-WARP_MASQUE-00838F?style=for-the-badge&labelColor=404040)
@@ -43,8 +43,8 @@ unless you want to.
 
 <div align="center">
 
-<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.20.3-beta/SilanVPN-v0.9.20.3-beta-arm64-v8a.apk"><img alt="Download SilanVPN v0.9.20.3-beta arm64-v8a APK" src="https://img.shields.io/badge/DOWNLOAD-arm64--v8a_v0.9.20.3--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
-<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.20.3-beta/SilanVPN-v0.9.20.3-beta-armeabi-v7a.apk"><img alt="Download SilanVPN v0.9.20.3-beta armeabi-v7a APK" src="https://img.shields.io/badge/DOWNLOAD-armeabi--v7a_v0.9.20.3--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
+<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.21-beta/SilanVPN-v0.9.21-beta-arm64-v8a.apk"><img alt="Download SilanVPN v0.9.21-beta arm64-v8a APK" src="https://img.shields.io/badge/DOWNLOAD-arm64--v8a_v0.9.21--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
+<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.21-beta/SilanVPN-v0.9.21-beta-armeabi-v7a.apk"><img alt="Download SilanVPN v0.9.21-beta armeabi-v7a APK" src="https://img.shields.io/badge/DOWNLOAD-armeabi--v7a_v0.9.21--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
 
 </div>
 
@@ -86,7 +86,7 @@ SilanVPN release.
 | 🛡️ | **VPN or proxy only** | Whole-phone VPN, or just a local SOCKS proxy with no VPN permission. |
 | 🔒 | **Kill switch and always-on** | In VPN mode, traffic is held while searching, rotating or failed, instead of leaking direct. Always-on guidance opens Android VPN settings. Split-tunnel bypass apps stay direct by your choice. |
 | 📶 | **Share on your network** | Other phones on the same Wi-Fi or hotspot join through a QR code. Port and username/password are yours to set. |
-| 🧭 | **Routing and split tunneling** | Iranian and local sites can go direct, ads are blocked, you choose which apps use the tunnel. Bypass LAN lives inside routing. |
+| 🧭 | **Routing, DNS and split tunneling** | Iranian and local sites can go direct, ads are blocked, you choose which apps use the tunnel. The Routing and DNS panel picks the remote resolver (Auto, Cloudflare, Google, Quad9, AdGuard, Verisign, Dyn or your own list) and the domestic one (System, Electro, Radar Game, Shecan, Yandex, AliDNS or your own), and a Test DNS button proves each road. Bypass LAN lives inside routing. |
 | 💧 | **IP cleanness** | Every exit is scored. The full check list is one tap away: safety score, risk, country, city, organization and ASN. |
 | 🚀 | **Speed test** | Delay, jitter, download and upload through the chain. Light by default, or pick 20, 50, 100 or 500 MB download with half that upload, exact caps, cost stated before Start. Changing the exit or disconnecting resets it, so old numbers never stand under a new exit. |
 | 📈 | **Live traffic** | Speed and total counters with a graph, right on the main screen. |
@@ -122,7 +122,10 @@ flowchart LR
 3. **Tunnel.** Zeptun carries the phone traffic into the Xray core,
    which routes it through the exit chained behind the entry. If the
    exit stalls, a ready spare takes over. A pinned exit is never
-   switched.
+   switched. The DNS choices from the Routing and DNS panel shape
+   the resolver road: FakeDNS and the port-53 hijack answer names
+   inside the core, the picked remote resolver rides the chain, and
+   domestic names resolve direct.
 
 The config list is fetched through the tunnel and cached on the
 phone, so a stale list still connects and refreshes in the
@@ -152,11 +155,14 @@ the check instead of leaking when no tunnel road is ready.
   choices.
 - With routing on, Iranian and local sites and addresses go direct,
   BitTorrent goes direct, ads and UDP to port 443 are blocked, and
-  names for direct sites are resolved by the phone's own DNS.
-  Everything else is resolved and carried through the chain.
-- A DNS leak test shows the exit resolver (often Google or
-  Cloudflare), because the exit resolves foreign names. That is the
-  honest cost of the road that loads everything.
+  names for direct sites resolve by the domestic DNS choice — the
+  phone's own resolver on System, or the picked domestic server.
+  Everything else is resolved and carried through the chain, with
+  the remote DNS choice riding it.
+- A DNS leak test shows the resolver the remote DNS choice picks
+  (the exit resolver on Auto, often Google or Cloudflare). The
+  Routing and DNS panel's Test DNS button proves each chosen
+  server before you rely on it.
 
 </details>
 

@@ -545,12 +545,12 @@ class AnnouncementsTest {
     }
 
     @Test
-    fun shippedSupportEntryStandsAfterTelegram() {
-        // The repo file itself: the Telegram invite first, the
-        // support note after it, gated at ten proven
-        // connections with a five second dismiss delay, the
-        // donation dialogue's own words in all four languages
-        // and no link.
+    fun shippedSupportEntryStands() {
+        // The repo file itself: the support note, the one shipped
+        // entry after the Telegram invite was removed with the
+        // fork's social links, gated at ten proven connections
+        // with a five second dismiss delay, the donation
+        // dialogue's own words in all four languages and no link.
         val candidates = listOf(
             File("announcements.json"),
             File("../announcements.json"),
@@ -560,12 +560,11 @@ class AnnouncementsTest {
         val parsed = Announcements.parse(file.readText())
         assertEquals(
             listOf(
-                "2026-12-18-telegram-channel-invite",
                 "2026-12-21-support-wayout",
             ),
             parsed.map { it.id },
         )
-        val support = parsed[1]
+        val support = parsed[0]
         // The bundled seed is this same entry, so an updated
         // APK carries it before any fetch does, and the two
         // copies cannot drift apart in silence.
@@ -590,10 +589,10 @@ class AnnouncementsTest {
             assertTrue(support.body(language).isNotEmpty())
             assertTrue(support.body(language) != support.body("en"))
         }
-        // The gate and the delay together: invisible at nine
-        // proven connections, eligible at ten, and only on
-        // the blocking road, never the plain after-connect
-        // one. The plain telegram entry keeps its own road.
+        // The plain telegram entry keeps its own road. The
+        // fork ships no plain (non-blocking) entry any more:
+        // the Telegram invite went with the social links, so
+        // the non-blocking road stays empty at any count.
         assertNull(
             Announcements.eligible(
                 parsed, emptySet(), "1.0", 0, 9, blocking = true,
@@ -605,11 +604,10 @@ class AnnouncementsTest {
                 parsed, emptySet(), "1.0", 0, 10, blocking = true,
             )?.id,
         )
-        assertEquals(
-            "2026-12-18-telegram-channel-invite",
+        assertNull(
             Announcements.eligible(
                 parsed, emptySet(), "1.0", 0, 10, blocking = false,
-            )?.id,
+            ),
         )
     }
 

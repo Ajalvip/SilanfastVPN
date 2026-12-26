@@ -87,6 +87,7 @@ import app.wayout.engine.Announcements
 import app.wayout.engine.Cleanness
 import app.wayout.engine.Connections
 import app.wayout.engine.CoreManager
+import app.wayout.engine.DnsTest
 import app.wayout.engine.Engine
 import app.wayout.engine.GeoAssets
 import app.wayout.engine.GpsSpoof
@@ -97,6 +98,7 @@ import app.wayout.engine.ManualRouting
 import app.wayout.engine.NarrationStep
 import app.wayout.engine.SavedExits
 import app.wayout.engine.SpeedTest
+import app.wayout.engine.SystemDnsTest
 import app.wayout.engine.Subscriptions
 import app.wayout.engine.UpdateCheckResult
 import app.wayout.engine.UpdateCheckPolicy
@@ -430,6 +432,7 @@ class MainActivity : Activity() {
     // restriction in system settings. Cleared on dismiss.
     private var batteryEntry: View? = null
     private var gpsStandingRefresh: (() -> Unit)? = null
+    private var dnsStatusRefresh: (() -> Unit)? = null
     // Bounded rechecks after returning from battery settings:
     // some OEM ROMs publish the exemption after onResume, and
     // one immediate read left the entry standing on a fixed
@@ -8619,6 +8622,7 @@ class MainActivity : Activity() {
             cancelBatteryRechecks()
             batteryEntry = null
             gpsStandingRefresh = null
+            dnsStatusRefresh = null
             unregisterOverlay(OverlayKind.SETTINGS)
         }
         val panel = session.panel
@@ -8788,6 +8792,14 @@ class MainActivity : Activity() {
             ?: Engine.geoSource(this@MainActivity)
         var stagedManualBypass = restoredSettings?.manualBypass
             ?: Engine.manualBypass(this@MainActivity)
+        var stagedManualDnsMode = restoredSettings?.manualDnsMode
+            ?: Engine.manualDnsMode(this@MainActivity)
+        var stagedManualDnsCustom = restoredSettings?.manualDnsCustom
+            ?: Engine.manualDnsCustom(this@MainActivity)
+        var stagedDomesticDnsMode = restoredSettings?.domesticDnsMode
+            ?: Engine.domesticDnsMode(this@MainActivity)
+        var stagedDomesticDnsCustom = restoredSettings?.domesticDnsCustom
+            ?: Engine.domesticDnsCustom(this@MainActivity)
         var stagedPerAppEnabled = restoredSettings?.perAppEnabled
             ?: Engine.perAppEnabled(this@MainActivity)
         var stagedPerAppBypass = restoredSettings?.perAppBypass
@@ -9128,10 +9140,12 @@ class MainActivity : Activity() {
             ),
         )
         val saveButton = panelIconButton(R.drawable.ic_check, "Save settings") {
-            // The manual bypass list never saves with a line
-            // silently dropped: an invalid line blocks the
-            // tick and the validation line under the field
-            // names it.
+            // Manual lists never save with a line silently
+            // dropped: an invalid line blocks the tick and the
+            // validation line under the field names it. The
+            // custom DNS list binds only while Custom is the
+            // staged mode, so a half-typed list left behind
+            // under Auto cannot trap unrelated saves.
             if (ManualRouting.parse(stagedManualBypass).invalid.isNotEmpty()) {
                 Toast.makeText(
                     this@MainActivity,
@@ -9140,17 +9154,50 @@ class MainActivity : Activity() {
                 ).show()
                 return@panelIconButton
             }
+            for ((dnsMode, dnsCustom, forRemote) in listOf(
+                Triple(stagedManualDnsMode, stagedManualDnsCustom, true),
+                Triple(stagedDomesticDnsMode, stagedDomesticDnsCustom, false),
+            )) {
+                if (dnsMode == "custom") {
+                    // The remote list rides the chain, where a
+                    // private address names the exit network's
+                    // space, so it is judged forRemote exactly
+                    // as the serving road parses it; the
+                    // domestic list dials direct, where a
+                    // private resolver is legitimate.
+                    val dnsParsed = ManualRouting.parseDns(
+                        dnsCustom, forRemote = forRemote,
+                    )
+                    if (dnsParsed.invalid.isNotEmpty()) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            L10n.t("Fix the invalid DNS lines first."),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        return@panelIconButton
+                    }
+                    if (dnsParsed.servers.isEmpty()) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            L10n.t("Enter at least one DNS server"),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        return@panelIconButton
+                    }
+                }
+            }
             // LAN validation binds only while sharing is on: a stale
             // or half-typed port must not block saving unrelated
             // settings with sharing off. Off keeps the saved port.
             val parsedPort = stagedLanPort.trim().toIntOrNull()
             if (stagedLanSharing && (parsedPort == null || parsedPort !in 1..65535 ||
                     parsedPort == CoreManager.SOCKS_PORT ||
+                    parsedPort == CoreManager.DNS_TEST_PORT ||
                     parsedPort == AetherSupervisor.PORT)
             ) {
                 Toast.makeText(
                     this@MainActivity,
-                    L10n.t("Port must be 1 to 65535, not ${CoreManager.SOCKS_PORT} or ${AetherSupervisor.PORT}"),
+                    L10n.t("Port must be 1 to 65535, not ${CoreManager.SOCKS_PORT}, ${CoreManager.DNS_TEST_PORT} or ${AetherSupervisor.PORT}"),
                     Toast.LENGTH_LONG,
                 ).show()
                 return@panelIconButton
@@ -9162,6 +9209,7 @@ class MainActivity : Activity() {
             } else {
                 parsedPort?.takeIf {
                     it in 1..65535 && it != CoreManager.SOCKS_PORT &&
+                        it != CoreManager.DNS_TEST_PORT &&
                         it != AetherSupervisor.PORT
                 } ?: Engine.lanPort(this@MainActivity)
             }
@@ -9193,6 +9241,10 @@ class MainActivity : Activity() {
                     stagedBypassLan != Engine.bypassLan(this@MainActivity) ||
                     stagedGeoSource != Engine.geoSource(this@MainActivity) ||
                     stagedManualBypass != Engine.manualBypass(this@MainActivity) ||
+                    stagedManualDnsMode != Engine.manualDnsMode(this@MainActivity) ||
+                    stagedManualDnsCustom != Engine.manualDnsCustom(this@MainActivity) ||
+                    stagedDomesticDnsMode != Engine.domesticDnsMode(this@MainActivity) ||
+                    stagedDomesticDnsCustom != Engine.domesticDnsCustom(this@MainActivity) ||
                     stagedPerAppEnabled != Engine.perAppEnabled(this@MainActivity) ||
                     stagedPerAppBypass != Engine.perAppBypass(this@MainActivity) ||
                     stagedPerAppSet.toSet() != Engine.perAppSet(this@MainActivity) ||
@@ -9211,6 +9263,10 @@ class MainActivity : Activity() {
             }
             Engine.setGeoSource(this@MainActivity, stagedGeoSource)
             Engine.setManualBypass(this@MainActivity, stagedManualBypass)
+            Engine.setManualDnsMode(this@MainActivity, stagedManualDnsMode)
+            Engine.setManualDnsCustom(this@MainActivity, stagedManualDnsCustom)
+            Engine.setDomesticDnsMode(this@MainActivity, stagedDomesticDnsMode)
+            Engine.setDomesticDnsCustom(this@MainActivity, stagedDomesticDnsCustom)
             Engine.setPerAppEnabled(this@MainActivity, stagedPerAppEnabled)
             Engine.setPerAppBypass(this@MainActivity, stagedPerAppBypass)
             Engine.setPerAppSet(this@MainActivity, stagedPerAppSet.toSet())
@@ -10003,7 +10059,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
         ))
         val routingBody = section(
-            "Routing",
+            "Routing and DNS",
             "Iranian and local sites and addresses open directly, and so does " +
                 "BitTorrent traffic. Ads are blocked, and UDP to port 443 is blocked. " +
                 "Names for the direct sites are resolved by this phone's own DNS, " +
@@ -10016,7 +10072,7 @@ class MainActivity : Activity() {
                 "directly and skip routing, and the entry port also skips your " +
                 "exit config.",
         )
-        // GPS spoofing entry directly after Routing
+        // GPS spoofing entry directly after Routing and DNS
         // (user order): opening it shows the explanation, one
         // switch, and the Developer options button for the
         // mock location app selection. Body filled below.
@@ -10070,7 +10126,9 @@ class MainActivity : Activity() {
                     lanPassword: String, lanPort: String,
                     themeId: String, pureBlack: Boolean,
                     accentId: String, geoSource: String,
-                    manualBypass: String, perAppEnabled: Boolean,
+                    manualBypass: String, manualDnsMode: String,
+                    manualDnsCustom: String, domesticDnsMode: String,
+                    domesticDnsCustom: String, perAppEnabled: Boolean,
                     perAppBypass: Boolean, perAppSet: Set<String>,
                     gpsEnabled: Boolean,
                 ): String = listOf<Any?>(
@@ -10079,7 +10137,9 @@ class MainActivity : Activity() {
                     lanUsername.hashCode(), lanUsername.length,
                     lanPassword.hashCode(), lanPassword.length,
                     lanPort, themeId, pureBlack, accentId,
-                    geoSource, manualBypass, perAppEnabled,
+                    geoSource, manualBypass, manualDnsMode,
+                    manualDnsCustom, domesticDnsMode,
+                    domesticDnsCustom, perAppEnabled,
                     perAppBypass, perAppSet.sorted(), gpsEnabled,
                 ).toString()
                 val stagedSnapshot = snapshotOf(
@@ -10090,7 +10150,9 @@ class MainActivity : Activity() {
                     stagedLanPassword, stagedLanPort,
                     stagedTheme.id, stagedPureBlack,
                     stagedAccent.id, stagedGeoSource,
-                    stagedManualBypass, stagedPerAppEnabled,
+                    stagedManualBypass, stagedManualDnsMode,
+                    stagedManualDnsCustom, stagedDomesticDnsMode,
+                    stagedDomesticDnsCustom, stagedPerAppEnabled,
                     stagedPerAppBypass, stagedPerAppSet.toSet(),
                     stagedGpsEnabled,
                 )
@@ -10110,6 +10172,10 @@ class MainActivity : Activity() {
                     Engine.appAccentId(this@MainActivity),
                     Engine.geoSource(this@MainActivity),
                     Engine.manualBypass(this@MainActivity),
+                    Engine.manualDnsMode(this@MainActivity),
+                    Engine.manualDnsCustom(this@MainActivity),
+                    Engine.domesticDnsMode(this@MainActivity),
+                    Engine.domesticDnsCustom(this@MainActivity),
                     Engine.perAppEnabled(this@MainActivity),
                     Engine.perAppBypass(this@MainActivity),
                     Engine.perAppSet(this@MainActivity),
@@ -10197,6 +10263,7 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, isChecked ->
                 playMainHaptic()
                 stagedRoutingEnabled = isChecked
+                dnsStatusRefresh?.invoke()
             }
         }
         routingSwitch.contentDescription = L10n.t("Routing")
@@ -10343,8 +10410,8 @@ class MainActivity : Activity() {
         )
         routingBody.addView(status)
 
-        // Manual bypass at the bottom of the Routing entry
-        // (user order), after the routing data
+        // Manual bypass and manual DNS at the bottom of the
+        // Routing entry (user order), after the routing data
         // source rows, the update button and its status.
         // Staged like every setting: the fields mutate only
         // the staged values and the header tick saves, blocked
@@ -10537,6 +10604,7 @@ class MainActivity : Activity() {
             "Manual bypass",
         ) { text ->
             stagedManualBypass = text
+            dnsStatusRefresh?.invoke()
             bypassValidationRun?.let { bypassValidation.removeCallbacks(it) }
             val run = Runnable { refreshBypassValidation() }
             bypassValidationRun = run
@@ -10554,6 +10622,447 @@ class MainActivity : Activity() {
         routingBody.addView(manualNote(
             "Your entries stay on this phone and are not written to the shared log.",
         ).apply { setPadding(0, dp(DesignTokens.Space.S1), 0, 0) })
+
+        routingBody.addView(manualLabel("Manual DNS"))
+        routingBody.addView(manualNote(
+            "Remote DNS resolves names through your connection, " +
+                "inside the tunnel. Domestic DNS resolves direct " +
+                "sites on this phone's own road. Changes apply " +
+                "when the connection next rebuilds, and the DNS " +
+                "cache clears with it. In a manual list, blank " +
+                "lines, # comments and duplicates are fine.",
+        ))
+        // Dropdown rows in the section shape: a closed row
+        // naming the choice, chevron turning with the gentle
+        // expand curve, choices unfolding under it. Manual
+        // unfolds its field the same way.
+        fun dnsDropdown(
+            label: String,
+            choices: List<Pair<String, String>>,
+            current: () -> String,
+            onPick: (String) -> Unit,
+        ): Pair<LinearLayout, () -> Unit> {
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            box.addView(manualLabel(label))
+            val valueText = selectorLabel("").apply {
+                fitText(DesignTokens.Type.Body)
+            }
+            val chevron = ImageView(this).apply {
+                setImageResource(R.drawable.ic_chevron)
+                imageTintList = android.content.res.ColorStateList.valueOf(palette.onSurfaceVariant)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val list = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = View.GONE
+            }
+            var open = false
+            fun refreshValue() {
+                val picked = choices.firstOrNull { it.first == current() } ?: choices.first()
+                valueText.text = L10n.t(picked.second)
+            }
+            val marks = ArrayList<TextView>()
+            val rows = ArrayList<LinearLayout>()
+            fun markRows() {
+                for ((index, choice) in choices.withIndex()) {
+                    val selected = choice.first == current()
+                    marks[index].text = if (selected) "●" else "○"
+                    marks[index].setTextColor(
+                        if (selected) palette.primary else palette.onSurfaceVariant,
+                    )
+                    rows[index].contentDescription = L10n.t(choice.second) +
+                        if (selected) L10n.t(", selected") else ""
+                }
+                refreshValue()
+            }
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(DesignTokens.Component.MinTouchDp)
+                setPadding(dp(DesignTokens.Space.S2), dp(10), dp(DesignTokens.Space.S2), dp(10))
+                background = rounded(
+                    palette.surfaceContainerHigh, DesignTokens.Radius.Chip,
+                    palette.outlineVariant,
+                )
+                contentDescription = L10n.t(label)
+                setHapticClickListener {
+                    open = !open
+                    animateSubmenuBody(list, open)
+                    chevron.animate().rotation(if (open) 180f else 0f)
+                        .setDuration(
+                            if (open) DesignTokens.Motion.ExpandMs
+                            else DesignTokens.Motion.CollapseMs,
+                        )
+                        .setInterpolator(
+                            if (open) DesignTokens.Motion.emphasized()
+                            else DesignTokens.Motion.emphasizedAccelerate(),
+                        ).start()
+                }
+            }
+            addPressScale(header)
+            header.addView(
+                valueText,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+            )
+            header.addView(
+                chevron,
+                LinearLayout.LayoutParams(
+                    dp(DesignTokens.Component.MinTouchDp),
+                    dp(DesignTokens.Component.MinTouchDp),
+                ),
+            )
+            box.addView(header)
+            for (choice in choices) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(DesignTokens.Component.MinTouchDp)
+                    setPadding(dp(DesignTokens.Space.S1), dp(12), dp(DesignTokens.Space.S1), dp(12))
+                    val states = StateListDrawable()
+                    states.addState(
+                        intArrayOf(android.R.attr.state_pressed),
+                        rounded(palette.surfaceContainerHigh, DesignTokens.Radius.Chip),
+                    )
+                    states.addState(intArrayOf(), rounded(Color.TRANSPARENT, DesignTokens.Radius.Chip))
+                    background = states
+                    setHapticClickListener {
+                        onPick(choice.first)
+                        markRows()
+                        open = false
+                        animateSubmenuBody(list, false)
+                        chevron.animate().rotation(0f)
+                            .setDuration(DesignTokens.Motion.CollapseMs)
+                            .setInterpolator(DesignTokens.Motion.emphasizedAccelerate()).start()
+                    }
+                }
+                addPressScale(row)
+                row.addView(
+                    selectorLabel(L10n.t(choice.second)),
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+                )
+                val mark = TextView(this).apply {
+                    textSize = DesignTokens.Type.Detail
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+                marks.add(mark)
+                rows.add(row)
+                row.addView(mark)
+                list.addView(row)
+            }
+            box.addView(list)
+            markRows()
+            return box to { markRows() }
+        }
+        val dnsStatusLine = validationLine()
+        fun dnsChoiceLabel(mode: String, choices: List<Pair<String, String>>): String =
+            L10n.t((choices.firstOrNull { it.first == mode } ?: choices.first()).second)
+        val remoteDnsChoices = listOf(
+            "auto" to "Auto",
+            "cloudflare" to "Cloudflare",
+            "google" to "Google",
+            "quad9" to "Quad9",
+            "adguard" to "AdGuard",
+            "verisign" to "Verisign",
+            "dyn" to "Dyn",
+            "custom" to "Manual",
+        )
+        val domesticDnsChoices = listOf(
+            "system" to "System",
+            "electro" to "Electro",
+            "radar" to "Radar Game",
+            "shecan" to "Shecan",
+            "yandex" to "Yandex",
+            "alidns" to "AliDNS",
+            "custom" to "Manual",
+        )
+        // Geo validity is read once per settings open: the
+        // parse walks the geo files and the status refresh
+        // runs on every routing toggle and bypass keystroke.
+        var dnsGeoValid: Boolean? = null
+        fun refreshDnsStatus() {
+            // FakeDNS truth, the serving road exactly:
+            // routing active is routing on AND geo valid
+            // (CoreManager), and manual names count only as
+            // direct scopes, geo-filtered and private-free
+            // (ManualRouting.directDomainScopes). A private
+            // or geosite-only manual list, or routing on
+            // over broken geo, stands no fakedns server and
+            // the line must not claim one.
+            val geoValid = dnsGeoValid
+                ?: GeoAssets.allValid(filesDir).also { dnsGeoValid = it }
+            val routingActive = stagedRoutingEnabled && geoValid
+            val manualScopes = ManualRouting.directDomainScopes(
+                ManualRouting.parse(stagedManualBypass),
+                includeGeo = routingActive,
+            )
+            val fakeDnsOn = routingActive || manualScopes.isNotEmpty()
+            // Staged marker: the line reads staged values, so
+            // while they differ from the saved ones it carries
+            // a star instead of posing as the standing
+            // configuration.
+            val dnsStaged =
+                stagedRoutingEnabled !=
+                    Engine.routingEnabled(this@MainActivity) ||
+                    stagedManualBypass !=
+                    Engine.manualBypass(this@MainActivity) ||
+                    stagedManualDnsMode !=
+                    Engine.manualDnsMode(this@MainActivity) ||
+                    stagedManualDnsCustom !=
+                    Engine.manualDnsCustom(this@MainActivity) ||
+                    stagedDomesticDnsMode !=
+                    Engine.domesticDnsMode(this@MainActivity) ||
+                    stagedDomesticDnsCustom !=
+                    Engine.domesticDnsCustom(this@MainActivity)
+            // Label and value pairs ride RLI isolates:
+            // the separator dot can never jump between a
+            // Persian label and its Latin provider name.
+            val statusText = L10n.isolateRtl(
+                L10n.t("Remote") + ": " +
+                    dnsChoiceLabel(stagedManualDnsMode, remoteDnsChoices),
+            ) + " · " + L10n.isolateRtl(
+                L10n.t("Domestic") + ": " +
+                    dnsChoiceLabel(stagedDomesticDnsMode, domesticDnsChoices),
+            ) + " · " +
+                L10n.t(if (fakeDnsOn) "FakeDNS on" else "FakeDNS off") +
+                if (dnsStaged) " *" else ""
+            val warnings = StringBuilder(statusText)
+            dnsStatusLine.text = warnings.toString()
+            dnsStatusLine.contentDescription = warnings.toString()
+        }
+        dnsStatusRefresh = { refreshDnsStatus() }
+        fun dnsManualBox(
+            initial: String,
+            forRemote: Boolean,
+            onChange: (String) -> Unit,
+        ): Pair<LinearLayout, () -> Unit> {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = View.GONE
+            }
+            box.addView(TextView(this).apply {
+                text = L10n.t("Manual DNS servers")
+                textSize = DesignTokens.Type.Body
+                setTextColor(palette.onSurface)
+                setPadding(0, dp(DesignTokens.Space.S1), 0, dp(4))
+            })
+            val validation = validationLine()
+            var value = initial
+            fun refreshValidation() {
+                // Judged on the road it will ride: remote
+                // forRemote, domestic direct, exactly as
+                // the serving parse reads each list.
+                val parsed = ManualRouting.parseDns(
+                    value, forRemote = forRemote,
+                )
+                validation.text = validationText(
+                    parsed.servers.size,
+                    parsed.invalid.map { it.line },
+                    "Enter at least one DNS server",
+                )
+                validation.setTextColor(
+                    if (parsed.invalid.isEmpty() && parsed.servers.isNotEmpty()) {
+                        palette.onSurfaceVariant
+                    } else {
+                        palette.error
+                    },
+                )
+            }
+            var validationRun: Runnable? = null
+            val field = manualField(
+                initial,
+                "https://dns.example.com/dns-query\n1.1.1.1\ntcp://9.9.9.9",
+                "Manual DNS servers",
+            ) { text ->
+                value = text
+                onChange(text)
+                validationRun?.let { validation.removeCallbacks(it) }
+                val run = Runnable { refreshValidation() }
+                validationRun = run
+                validation.postDelayed(run, 250)
+            }
+            box.addView(
+                field,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+            box.addView(validation)
+            box.addView(manualNote(
+                "Your entries stay on this phone and are not written to the shared log.",
+            ).apply { setPadding(0, dp(DesignTokens.Space.S1), 0, 0) })
+            refreshValidation()
+            return box to { refreshValidation() }
+        }
+        var dnsTestInvalidate: () -> Unit = {}
+        val (remoteManualBox, _) = dnsManualBox(
+            stagedManualDnsCustom, forRemote = true,
+        ) { text ->
+            stagedManualDnsCustom = text
+            dnsTestInvalidate()
+        }
+        val (domesticManualBox, _) = dnsManualBox(
+            stagedDomesticDnsCustom, forRemote = false,
+        ) { text ->
+            stagedDomesticDnsCustom = text
+            dnsTestInvalidate()
+        }
+        fun syncDnsManualBoxes(animate: Boolean) {
+            val remoteManual = stagedManualDnsMode == "custom"
+            val domesticManual = stagedDomesticDnsMode == "custom"
+            if (animate) {
+                // Only the box that changed animates; the
+                // other must not flash on every pick.
+                // No haptic here: the pick tap already
+                // buzzed once in setHapticClickListener, and
+                // two buzzes for one tap read as a fault.
+                if ((remoteManualBox.visibility == View.VISIBLE) != remoteManual) {
+                    animateSubmenuBody(remoteManualBox, remoteManual)
+                }
+                if ((domesticManualBox.visibility == View.VISIBLE) != domesticManual) {
+                    animateSubmenuBody(domesticManualBox, domesticManual)
+                }
+            } else {
+                remoteManualBox.visibility = if (remoteManual) View.VISIBLE else View.GONE
+                domesticManualBox.visibility = if (domesticManual) View.VISIBLE else View.GONE
+            }
+            refreshDnsStatus()
+        }
+        val (remoteDropdown, _) = dnsDropdown(
+            "Remote DNS", remoteDnsChoices,
+            { stagedManualDnsMode },
+        ) { picked ->
+            stagedManualDnsMode = picked
+            dnsTestInvalidate()
+            syncDnsManualBoxes(animate = true)
+        }
+        routingBody.addView(remoteDropdown)
+        routingBody.addView(remoteManualBox)
+        val (domesticDropdown, _) = dnsDropdown(
+            "Domestic DNS", domesticDnsChoices,
+            { stagedDomesticDnsMode },
+        ) { picked ->
+            stagedDomesticDnsMode = picked
+            dnsTestInvalidate()
+            syncDnsManualBoxes(animate = true)
+        }
+        routingBody.addView(domesticDropdown)
+        routingBody.addView(domesticManualBox)
+        routingBody.addView(manualNote(
+            "Radar Game addresses only answer on Iranian " +
+                "networks that route them. Electro and Shecan " +
+                "answer direct names inside Iran.",
+        ))
+        routingBody.addView(dnsStatusLine)
+        val dnsTestLine = validationLine()
+        val dnsTestButton = TextView(this).apply {
+            text = L10n.t("Test DNS")
+            textSize = DesignTokens.Type.Body
+            setTextColor(palette.primary)
+            gravity = Gravity.CENTER
+            minimumHeight = dp(DesignTokens.Component.MinTouchDp)
+            setPadding(dp(DesignTokens.Space.S2), dp(10), dp(DesignTokens.Space.S2), dp(10))
+            background = rounded(
+                palette.surfaceContainerHigh, DesignTokens.Radius.Chip,
+                palette.outlineVariant,
+            )
+            contentDescription = L10n.t("Test DNS")
+        }
+        addPressScale(dnsTestButton)
+        var dnsTestRunning = false
+        var dnsTestGen = 0
+        dnsTestInvalidate = {
+            // A staged change mid-test voids the run: its
+            // result would paint servers no longer chosen,
+            // over a button still disabled by the old run.
+            if (dnsTestRunning) {
+                dnsTestGen++
+                dnsTestRunning = false
+                dnsTestButton.isEnabled = true
+                dnsTestLine.text = ""
+            }
+        }
+        dnsTestButton.setHapticClickListener {
+            if (dnsTestRunning) return@setHapticClickListener
+            // The remote leg rides the serving core, so it
+            // only runs connected: testing it direct beside a
+            // dead tunnel would leak the query and prove the
+            // wrong road. Domestic always tests direct.
+            val connected = Engine.phase == Engine.Phase.CONNECTED
+            val remoteServers = ManualRouting.dnsPresetServers(
+                stagedManualDnsMode, stagedManualDnsCustom,
+            )
+            val domesticServers = ManualRouting.domesticDnsServers(
+                stagedDomesticDnsMode, stagedDomesticDnsCustom,
+            )
+            dnsTestRunning = true
+            val testGen = ++dnsTestGen
+            dnsTestButton.isEnabled = false
+            dnsTestLine.text = L10n.t("Testing DNS...")
+            Thread {
+                fun leg(servers: List<String>, test: (String) -> DnsTest.Result): String {
+                    var best: Long? = null
+                    var unsupported = 0
+                    for (server in servers) {
+                        val result = test(server)
+                        if (result.unsupported) unsupported++
+                        if (result.ok && (best == null || result.latencyMs < best!!)) {
+                            best = result.latencyMs
+                        }
+                    }
+                    return when {
+                        best != null -> L10n.t("works") + ", " +
+                            L10n.isolate(
+                                L10n.counter(best!!.toString()) + " ms",
+                            )
+                        servers.isNotEmpty() &&
+                            unsupported == servers.size ->
+                            L10n.t("cannot test this kind here")
+                        else -> L10n.t("no answer")
+                    }
+                }
+                // Legs in parallel, capped server lists, so
+                // one dead road does not serialize the other
+                // behind its timeouts.
+                var remoteText = L10n.t("connect first")
+                var domesticText = ""
+                val remoteThread = Thread {
+                    if (connected) {
+                        remoteText = leg(remoteServers.take(4)) { DnsTest.testRemote(it) }
+                    }
+                }.apply { isDaemon = true; start() }
+                val domesticThread = Thread {
+                    domesticText = leg(domesticServers.take(4)) { server ->
+                        if (server == "localhost") SystemDnsTest.test()
+                        else DnsTest.testDomestic(server)
+                    }
+                }.apply { isDaemon = true; start() }
+                remoteThread.join()
+                domesticThread.join()
+                runOnUiThread {
+                    if (testGen != dnsTestGen || !alive() ||
+                        !dnsTestButton.isAttachedToWindow
+                    ) return@runOnUiThread
+                    dnsTestRunning = false
+                    dnsTestButton.isEnabled = true
+                    dnsTestLine.text = L10n.isolateRtl(
+                        L10n.t("Remote") + ": " + remoteText,
+                    ) + " · " + L10n.isolateRtl(
+                        L10n.t("Domestic") + ": " + domesticText,
+                    )
+                }
+            }.start()
+        }
+        routingBody.addView(
+            dnsTestButton,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(DesignTokens.Space.S1) },
+        )
+        routingBody.addView(dnsTestLine)
+        syncDnsManualBoxes(animate = false)
+
 
         // Location body, simplified (user order): one GPS
         // spoof switch, the point follows the proven exit
@@ -10808,6 +11317,10 @@ class MainActivity : Activity() {
                 accent = stagedAccent,
                 geoSource = stagedGeoSource,
                 manualBypass = stagedManualBypass,
+                manualDnsMode = stagedManualDnsMode,
+                manualDnsCustom = stagedManualDnsCustom,
+                domesticDnsMode = stagedDomesticDnsMode,
+                domesticDnsCustom = stagedDomesticDnsCustom,
                 perAppEnabled = stagedPerAppEnabled,
                 perAppBypass = stagedPerAppBypass,
                 perAppSet = stagedPerAppSet.toSet(),
@@ -11081,7 +11594,7 @@ class MainActivity : Activity() {
         open: Boolean,
     ) {
         // Settled no-op: re-asking for the standing state
-        // must not flash height or alpha.
+        // must not flash height or alpha (DNS boxes).
         if (submenuOpen[body] == open && !submenuAnimators.containsKey(body)) {
             if (open && body.visibility == View.VISIBLE &&
                 body.layoutParams.height == LinearLayout.LayoutParams.WRAP_CONTENT
@@ -16761,6 +17274,10 @@ class MainActivity : Activity() {
             val accent: DesignTokens.Accent,
             val geoSource: String,
             val manualBypass: String,
+            val manualDnsMode: String,
+            val manualDnsCustom: String,
+            val domesticDnsMode: String,
+            val domesticDnsCustom: String,
             val perAppEnabled: Boolean,
             val perAppBypass: Boolean,
             val perAppSet: Set<String>,

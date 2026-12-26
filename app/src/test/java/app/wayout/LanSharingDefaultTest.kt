@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 the WayOut project
+// Copyright (C) 2026 the SilanVPN project
 package app.wayout
 
 import app.wayout.engine.LanSharingPolicy
@@ -123,27 +123,27 @@ class LanSharingDefaultTest {
         // With no address there is nothing to scan, so the
         // status names the connection alone, never Ready to
         // scan and never a scan instruction.
-        val connected = "WayOut is connected."
-        val disconnected = "WayOut is not connected. Connect first."
-        val connecting = "WayOut is connecting."
-        assertEquals("\u2066WayOut\u2069 وصل است.", L10n.translate(connected, L10n.PERSIAN))
-        assertEquals("WayOut 已连接。", L10n.translate(connected, L10n.CHINESE))
-        assertEquals("WayOut подключён.", L10n.translate(connected, L10n.RUSSIAN))
+        val connected = "SilanVPN is connected."
+        val disconnected = "SilanVPN is not connected. Connect first."
+        val connecting = "SilanVPN is connecting."
+        assertEquals("\u2066SilanVPN\u2069 وصل است.", L10n.translate(connected, L10n.PERSIAN))
+        assertEquals("SilanVPN 已连接。", L10n.translate(connected, L10n.CHINESE))
+        assertEquals("SilanVPN подключён.", L10n.translate(connected, L10n.RUSSIAN))
         assertEquals(
-            "\u2066WayOut\u2069 وصل نیست. اول وصل شوید.",
+            "\u2066SilanVPN\u2069 وصل نیست. اول وصل شوید.",
             L10n.translate(disconnected, L10n.PERSIAN),
         )
-        assertEquals("WayOut 未连接。请先连接。", L10n.translate(disconnected, L10n.CHINESE))
+        assertEquals("SilanVPN 未连接。请先连接。", L10n.translate(disconnected, L10n.CHINESE))
         assertEquals(
-            "WayOut не подключён. Сначала подключитесь.",
+            "SilanVPN не подключён. Сначала подключитесь.",
             L10n.translate(disconnected, L10n.RUSSIAN),
         )
         assertEquals(
-            "\u2066WayOut\u2069 در حال وصل شدن است.",
+            "\u2066SilanVPN\u2069 در حال وصل شدن است.",
             L10n.translate(connecting, L10n.PERSIAN),
         )
-        assertEquals("WayOut 正在连接。", L10n.translate(connecting, L10n.CHINESE))
-        assertEquals("WayOut подключается.", L10n.translate(connecting, L10n.RUSSIAN))
+        assertEquals("SilanVPN 正在连接。", L10n.translate(connecting, L10n.CHINESE))
+        assertEquals("SilanVPN подключается.", L10n.translate(connecting, L10n.RUSSIAN))
     }
 
     @Test

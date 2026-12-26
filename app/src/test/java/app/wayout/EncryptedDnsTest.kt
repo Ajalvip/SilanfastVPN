@@ -8,12 +8,11 @@ import org.junit.Test
 
 /**
  * The encrypted-DNS block was removed completely on
- * 2026-12-26 because it degraded real connections, and
- * the whole user-chosen DNS feature with it. No block
- * rule, list, counter or warning may quietly return:
- * browser and system encrypted DNS ride the tunnel like
- * ordinary traffic, and the v0.9.19 FakeDNS road stands
- * without either.
+ * 2026-12-26 because it degraded real connections. No
+ * block rule, list, counter or warning may quietly
+ * return: browser and system encrypted DNS ride the
+ * tunnel like ordinary traffic, and the selected DNS
+ * road stands without it.
  */
 class EncryptedDnsBlockTest {
 
@@ -44,8 +43,8 @@ class EncryptedDnsBlockTest {
         }
         // The serving-config shape itself, no internal
         // block rule and no 853 rule, is pinned by
-        // ManualRoutingTest. PattNG's hosts pins such as
-        // dns.google stand: they are the fallback road's
-        // address book, not a block.
+        // ManualRoutingTest. Selected DoH host pins such
+        // as dns.google stand: they are the chosen
+        // resolver road, not a block.
     }
 }

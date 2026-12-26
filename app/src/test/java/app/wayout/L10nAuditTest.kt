@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 the WayOut project
+// Copyright (C) 2026 the SilanVPN project
 package app.wayout
 
 import org.junit.Assert.assertEquals
@@ -132,7 +132,7 @@ class L10nAuditTest {
             "Names for the direct sites are resolved by this phone's own DNS, " +
             "directly; other names are resolved through your connection. The " +
             "rest goes through your connection. Changes apply on the next " +
-            "connection or exit switch. Limit: WayOut listens on two local " +
+            "connection or exit switch. Limit: SilanVPN listens on two local " +
             "SOCKS ports on this phone, 10808 for the full " +
             "connection and 10809 for the entry alone, both " +
             "with no password. Another app that knows a port can dial it " +
