@@ -50,7 +50,7 @@ jobs:
       - name: Checkout
         shell: bash
         run: |
-          git init -b main --object-format=sha256 .
+          git init -b main .
           git remote add origin https://github.com/${{ github.repository }}.git
           git fetch --depth=1 origin "${{ github.sha }}"
           git checkout FETCH_HEAD
