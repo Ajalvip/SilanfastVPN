@@ -55,7 +55,7 @@ jobs:
       # Windows and publish all build and read one commit.
       - name: Checkout
         run: |
-          git init -b main --object-format=sha256 .
+          git init -b main .
           git remote add origin https://github.com/${{ github.repository }}.git
           git fetch --depth=1 origin "${{ github.sha }}"
           git checkout FETCH_HEAD
@@ -170,7 +170,7 @@ jobs:
       # check, from the same commit the assets were built from.
       - name: Checkout
         run: |
-          git init -b main --object-format=sha256 .
+          git init -b main .
           git remote add origin https://github.com/${{ github.repository }}.git
           git fetch --depth=1 origin "${{ github.sha }}"
           git checkout FETCH_HEAD
