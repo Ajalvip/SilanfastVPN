@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Adaptive icon background: the logo's own near-black navy
      field, bleeding to every edge of the 108dp canvas. The
-     full-bleed foreground (the SilanVPN shield logo) covers it
-     under every launcher mask; this color only shows if a mask
-     samples past the foreground edge, and it matches the logo
-     backdrop so that never reads as a ring or a frame. -->
+     foreground (the SilanVPN shield logo) covers it under every
+     launcher mask; this color shows in the margins around the
+     artwork and matches the logo backdrop so it never reads as
+     a ring or a frame. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="#000007" />
+    <solid android:color="#010110" />
 </shape>

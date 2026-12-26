@@ -1,6 +1,24 @@
 {
 "announcements":[
 {
+"id":"2026-12-26-telegram-channel-invite",
+"title_en":"Telegram channel",
+"title_fa":"کانال تلگرام",
+"title_zh":"Telegram 频道",
+"title_ru":"Telegram-канал",
+"body_en":"Join the SilanVPN Telegram channel for release news, setup help and quick bug reports.",
+"body_fa":"کانال تلگرام SilanVPN: خبر نسخه‌ها، کمک به راه‌اندازی و گزارش سریع اشکال.",
+"body_zh":"加入 SilanVPN Telegram 频道：版本消息、配置帮助和快速错误反馈。",
+"body_ru":"Telegram-канал SilanVPN: новости версий, помощь с настройкой и быстрые сообщения об ошибках.",
+"link_url":"https://t.me/SilanVPN",
+"link_label_en":"Join",
+"link_label_fa":"بپیوندید",
+"link_label_zh":"加入",
+"link_label_ru":"Вступить",
+"min_successful_connections":1,
+"dismiss_delay_seconds":0
+},
+{
 "id":"2026-12-21-support-wayout",
 "title_en":"Support Me",
 "title_fa":"از من حمایت کنید",

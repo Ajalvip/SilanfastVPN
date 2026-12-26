@@ -11,7 +11,7 @@
 入口是走 MASQUE 的 WARP 隧道，你的代理配置串在它后面做出口。
 出口永远不会被直连，所有流量都先经过入口。
 
-[![Version](https://img.shields.io/badge/version-v0.9.21--beta-0ea472?style=for-the-badge&labelColor=404040)](https://github.com/Ajalvip/SilanfastVPN/releases/tag/v0.9.21-beta)
+[![Version](https://img.shields.io/badge/version-v0.9.21.1--beta-0ea472?style=for-the-badge&labelColor=404040)](https://github.com/Ajalvip/SilanfastVPN/releases/tag/v0.9.21.1-beta)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange?style=for-the-badge&labelColor=404040)](LICENSE)
 
 ![Entry](https://img.shields.io/badge/ENTRY-WARP_MASQUE-00838F?style=for-the-badge&labelColor=404040)
@@ -41,8 +41,8 @@
 
 <div align="center">
 
-<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.21-beta/SilanVPN-v0.9.21-beta-arm64-v8a.apk"><img alt="Download SilanVPN v0.9.21-beta arm64-v8a APK" src="https://img.shields.io/badge/DOWNLOAD-arm64--v8a_v0.9.21--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
-<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.21-beta/SilanVPN-v0.9.21-beta-armeabi-v7a.apk"><img alt="Download SilanVPN v0.9.21-beta armeabi-v7a APK" src="https://img.shields.io/badge/DOWNLOAD-armeabi--v7a_v0.9.21--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
+<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.21.1-beta/SilanVPN-v0.9.21.1-beta-arm64-v8a.apk"><img alt="Download SilanVPN v0.9.21.1-beta arm64-v8a APK" src="https://img.shields.io/badge/DOWNLOAD-arm64--v8a_v0.9.21.1--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
+<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.21.1-beta/SilanVPN-v0.9.21.1-beta-armeabi-v7a.apk"><img alt="Download SilanVPN v0.9.21.1-beta armeabi-v7a APK" src="https://img.shields.io/badge/DOWNLOAD-armeabi--v7a_v0.9.21.1--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
 
 </div>
 
@@ -57,7 +57,7 @@ arm64；装不上的手机会直接拒绝安装，那时再换 armv7 版。两�
 
 下载后可以验一下真伪：每个版本的 APK 都用同一张证书签名，
 SHA-256 指纹是
-`d3ca898349e5c652fafd459e4e43262541b23665dad62675f1448a8393f3d973`。
+`fa194df7162d2f459ed8d0f89a1cc836d0ff5d6770f9be030809be0e74c9c1d0`。
 用 Android SDK build-tools 里的
 `apksigner verify --print-certs WayOut-*.apk` 就能查。指纹对不上，
 就不是 WayOut 的正式发布。

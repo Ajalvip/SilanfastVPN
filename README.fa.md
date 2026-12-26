@@ -14,7 +14,7 @@
 خروجی. خروجی هیچ‌وقت مستقیم گرفته نمی‌شود و همهٔ داده‌ها اول از
 ورودی رد می‌شوند.
 
-[![Version](https://img.shields.io/badge/version-v0.9.21--beta-0ea472?style=for-the-badge&labelColor=404040)](https://github.com/Ajalvip/SilanfastVPN/releases/tag/v0.9.21-beta)
+[![Version](https://img.shields.io/badge/version-v0.9.21.1--beta-0ea472?style=for-the-badge&labelColor=404040)](https://github.com/Ajalvip/SilanfastVPN/releases/tag/v0.9.21.1-beta)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange?style=for-the-badge&labelColor=404040)](LICENSE)
 
 ![Entry](https://img.shields.io/badge/ENTRY-WARP_MASQUE-00838F?style=for-the-badge&labelColor=404040)
@@ -49,8 +49,8 @@
 
 <div align="center">
 
-<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.21-beta/SilanVPN-v0.9.21-beta-arm64-v8a.apk"><img alt="Download SilanVPN v0.9.21-beta arm64-v8a APK" src="https://img.shields.io/badge/DOWNLOAD-arm64--v8a_v0.9.21--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
-<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.21-beta/SilanVPN-v0.9.21-beta-armeabi-v7a.apk"><img alt="Download SilanVPN v0.9.21-beta armeabi-v7a APK" src="https://img.shields.io/badge/DOWNLOAD-armeabi--v7a_v0.9.21--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
+<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.21.1-beta/SilanVPN-v0.9.21.1-beta-arm64-v8a.apk"><img alt="Download SilanVPN v0.9.21.1-beta arm64-v8a APK" src="https://img.shields.io/badge/DOWNLOAD-arm64--v8a_v0.9.21.1--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
+<a href="https://github.com/Ajalvip/SilanfastVPN/releases/download/v0.9.21.1-beta/SilanVPN-v0.9.21.1-beta-armeabi-v7a.apk"><img alt="Download SilanVPN v0.9.21.1-beta armeabi-v7a APK" src="https://img.shields.io/badge/DOWNLOAD-armeabi--v7a_v0.9.21.1--beta-1F7A3D?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=404040"></a>
 
 </div>
 
@@ -71,7 +71,7 @@ WARP سر جایش می‌ماند.
 
 راستی‌آزمایی دانلود: همهٔ APKهای release با یک گواهی امضا می‌شوند،
 فینگرپرینت SHA-256:
-`d3ca898349e5c652fafd459e4e43262541b23665dad62675f1448a8393f3d973`.
+`fa194df7162d2f459ed8d0f89a1cc836d0ff5d6770f9be030809be0e74c9c1d0`.
 با `apksigner verify --print-certs SilanVPN-*.apk` از build-tools
 اندروید چکش کنید. فینگرپرینت متفاوت یعنی آن APK نسخهٔ SilanVPN نیست.
 

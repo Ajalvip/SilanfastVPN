@@ -8,6 +8,7 @@ import app.wayout.engine.Announcements
 import app.wayout.engine.ReleaseNotes
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -545,12 +546,16 @@ class AnnouncementsTest {
     }
 
     @Test
-    fun shippedSupportEntryStands() {
-        // The repo file itself: the support note, the one shipped
-        // entry after the Telegram invite was removed with the
-        // fork's social links, gated at ten proven connections
-        // with a five second dismiss delay, the donation
-        // dialogue's own words in all four languages and no link.
+    fun shippedEntriesStandWithTelegramInvite() {
+        // The repo file itself: the Telegram channel invite
+        // first, the support note after it. The invite is the
+        // plain after-connect road, gated at one proven
+        // connection with no delay, carrying the channel link
+        // and no in-app action; the support note is the
+        // blocking pre-connect donation entry gated at ten
+        // proven connections with a five second dismiss delay,
+        // the donation dialogue's own words in all four
+        // languages and no link.
         val candidates = listOf(
             File("announcements.json"),
             File("../announcements.json"),
@@ -560,15 +565,22 @@ class AnnouncementsTest {
         val parsed = Announcements.parse(file.readText())
         assertEquals(
             listOf(
+                "2026-12-26-telegram-channel-invite",
                 "2026-12-21-support-wayout",
             ),
             parsed.map { it.id },
         )
-        val support = parsed[0]
-        // The bundled seed is this same entry, so an updated
-        // APK carries it before any fetch does, and the two
+        val invite = parsed[0]
+        val support = parsed[1]
+        // The bundled seed carries this same pair, so an updated
+        // APK carries both before any fetch does, and the two
         // copies cannot drift apart in silence.
-        assertEquals(listOf(support), Announcements.bundledEntries)
+        assertEquals(listOf(invite, support), Announcements.bundledEntries)
+        assertEquals("https://t.me/SilanVPN", invite.linkUrl)
+        assertEquals(1, invite.minSuccessfulConnections)
+        assertEquals(0, invite.dismissDelaySeconds)
+        assertEquals("", invite.action)
+        assertFalse(invite.isBlocking)
         assertEquals(10, support.minSuccessfulConnections)
         assertEquals(5, support.dismissDelaySeconds)
         assertEquals(Announcements.ACTION_DONATION, support.action)
@@ -589,10 +601,10 @@ class AnnouncementsTest {
             assertTrue(support.body(language).isNotEmpty())
             assertTrue(support.body(language) != support.body("en"))
         }
-        // The plain telegram entry keeps its own road. The
-        // fork ships no plain (non-blocking) entry any more:
-        // the Telegram invite went with the social links, so
-        // the non-blocking road stays empty at any count.
+        // The gate and the delay together: invisible at nine
+        // proven connections, eligible at ten, and only on the
+        // blocking road. The invite rides the plain road once
+        // the first connection is proven, never before.
         assertNull(
             Announcements.eligible(
                 parsed, emptySet(), "1.0", 0, 9, blocking = true,
@@ -606,8 +618,14 @@ class AnnouncementsTest {
         )
         assertNull(
             Announcements.eligible(
-                parsed, emptySet(), "1.0", 0, 10, blocking = false,
+                parsed, emptySet(), "1.0", 0, 0, blocking = false,
             ),
+        )
+        assertEquals(
+            invite.id,
+            Announcements.eligible(
+                parsed, emptySet(), "1.0", 0, 10, blocking = false,
+            )?.id,
         )
     }
 
@@ -740,7 +758,9 @@ class AnnouncementsTest {
         val standing = Announcements.mergeEntries(
             Announcements.bundledEntries, retired,
         )
-        assertEquals(1, standing.size)
+        // The bundled invite is not named by the fetch, so it
+        // stands after the fetched copy.
+        assertEquals(2, standing.size)
         assertEquals(retired[0], standing[0])
         assertNull(
             Announcements.eligible(

@@ -6776,6 +6776,13 @@ class MainActivity : Activity() {
                 aboutExternalIcon(),
             ) { openExternal(UpdateChecker.RELEASES_URL) },
         )
+        links.addView(
+            aboutRow(
+                R.drawable.ic_share, "Telegram channel",
+                "Discuss the app, report issues, request features",
+                aboutExternalIcon(),
+            ) { openExternal("https://t.me/SilanVPN") },
+        )
         val checkRow = aboutRow(
             R.drawable.ic_system_update, "Check for updates",
             updateStatus ?: "Check GitHub for a newer version",

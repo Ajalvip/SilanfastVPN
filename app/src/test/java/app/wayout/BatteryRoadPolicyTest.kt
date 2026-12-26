@@ -91,8 +91,9 @@ class BatteryRoadPolicyTest {
         assertFalse(File(dir, "ic_launcher_ring.xml").exists())
         val background = File(dir, "ic_launcher_background.xml").readText()
         // The fork's own shield icon: near-black navy backdrop
-        // matching the logo field, full bleed to every edge.
-        assertTrue(background.contains("#000007"))
+        // sampled from the logo's darkest field, full bleed to
+        // every edge.
+        assertTrue(background.contains("#010110"))
         val inset = File(dir, "ic_launcher_foreground_inset.xml").readText()
         // The fork's shield artwork is full bleed: the color
         // foreground carries no inset plate (0%), and only the
