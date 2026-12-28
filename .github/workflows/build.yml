@@ -53,9 +53,13 @@ jobs:
       # must not change the tree under a run already in flight, and
       # every job below fetches the same github.sha so Android,
       # Windows and publish all build and read one commit.
+      # git init must declare --object-format=sha256 (same as the
+      # android.yml checkout): the default SHA-1 repo cannot fetch a
+      # SHA-256 object id at all, and every run before 2026-12-28
+      # failed here on exactly that.
       - name: Checkout
         run: |
-          git init -b main .
+          git init --object-format=sha256 -b main .
           git remote add origin https://github.com/${{ github.repository }}.git
           git fetch --depth=1 origin "${{ github.sha }}"
           git checkout FETCH_HEAD
@@ -168,9 +172,10 @@ jobs:
       # IDs, exact github.sha. The publish step needs the
       # committed release notes and a git remote for the tag
       # check, from the same commit the assets were built from.
+      # --object-format=sha256 for the same reason as above.
       - name: Checkout
         run: |
-          git init -b main .
+          git init --object-format=sha256 -b main .
           git remote add origin https://github.com/${{ github.repository }}.git
           git fetch --depth=1 origin "${{ github.sha }}"
           git checkout FETCH_HEAD
