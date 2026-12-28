@@ -57,7 +57,7 @@ arm64；装不上的手机会直接拒绝安装，那时再换 armv7 版。两�
 
 下载后可以验一下真伪：每个版本的 APK 都用同一张证书签名，
 SHA-256 指纹是
-`fa194df7162d2f459ed8d0f89a1cc836d0ff5d6770f9be030809be0e74c9c1d0`。
+`d3ca898349e5c652fafd459e4e43262541b23665dad62675f1448a8393f3d973`。
 用 Android SDK build-tools 里的
 `apksigner verify --print-certs WayOut-*.apk` 就能查。指纹对不上，
 就不是 WayOut 的正式发布。

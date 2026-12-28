@@ -71,7 +71,7 @@ WARP سر جایش می‌ماند.
 
 راستی‌آزمایی دانلود: همهٔ APKهای release با یک گواهی امضا می‌شوند،
 فینگرپرینت SHA-256:
-`fa194df7162d2f459ed8d0f89a1cc836d0ff5d6770f9be030809be0e74c9c1d0`.
+`d3ca898349e5c652fafd459e4e43262541b23665dad62675f1448a8393f3d973`.
 با `apksigner verify --print-certs SilanVPN-*.apk` از build-tools
 اندروید چکش کنید. فینگرپرینت متفاوت یعنی آن APK نسخهٔ SilanVPN نیست.
 

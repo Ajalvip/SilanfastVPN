@@ -66,7 +66,7 @@ Service notices come from `announcements.json` in this repository.
 
 Verify your download: every release APK is signed with the same
 certificate, SHA-256 fingerprint
-`fa194df7162d2f459ed8d0f89a1cc836d0ff5d6770f9be030809be0e74c9c1d0`.
+`d3ca898349e5c652fafd459e4e43262541b23665dad62675f1448a8393f3d973`.
 Check it with `apksigner verify --print-certs SilanVPN-*.apk` from
 the Android SDK build-tools. A different fingerprint is not a
 SilanVPN release.
