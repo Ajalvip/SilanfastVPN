@@ -50,6 +50,7 @@ import android.text.TextPaint
 import android.text.TextWatcher
 import android.text.method.LinkMovementMethod
 import android.text.style.ClickableSpan
+import android.text.style.ImageSpan
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -87,7 +88,6 @@ import app.wayout.engine.Announcements
 import app.wayout.engine.Cleanness
 import app.wayout.engine.Connections
 import app.wayout.engine.CoreManager
-import app.wayout.engine.DnsTest
 import app.wayout.engine.Engine
 import app.wayout.engine.GeoAssets
 import app.wayout.engine.GpsSpoof
@@ -98,7 +98,6 @@ import app.wayout.engine.ManualRouting
 import app.wayout.engine.NarrationStep
 import app.wayout.engine.SavedExits
 import app.wayout.engine.SpeedTest
-import app.wayout.engine.SystemDnsTest
 import app.wayout.engine.Subscriptions
 import app.wayout.engine.UpdateCheckResult
 import app.wayout.engine.UpdateCheckPolicy
@@ -319,6 +318,9 @@ class MainActivity : Activity() {
     private lateinit var pinView: ImageView
     private lateinit var line1View: TextView
     private lateinit var line2View: TextView
+    private lateinit var pingChip: TextView
+    private var pingMeasuring: Boolean = false
+    private var pingNoReply: Boolean = false
     private lateinit var line3Row: LinearLayout
     private lateinit var percentView: TextView
     private lateinit var levelView: TextView
@@ -350,6 +352,8 @@ class MainActivity : Activity() {
     // append new steps live and keep the list pinned to the newest.
     private var historySession: SheetSession? = null
     private var historyList: LinearLayout? = null
+    private var historyEntryRow: View? = null
+    private var historyEntryText: TextView? = null
     private var historyScroll: ScrollView? = null
     private var historyRendered: List<NarrationStep> = emptyList()
     // Auto-scroll state for the open sheet (user order
@@ -433,7 +437,6 @@ class MainActivity : Activity() {
     // restriction in system settings. Cleared on dismiss.
     private var batteryEntry: View? = null
     private var gpsStandingRefresh: (() -> Unit)? = null
-    private var dnsStatusRefresh: (() -> Unit)? = null
     // Bounded rechecks after returning from battery settings:
     // some OEM ROMs publish the exemption after onResume, and
     // one immediate read left the entry standing on a fixed
@@ -640,6 +643,99 @@ class MainActivity : Activity() {
      */
     private fun setRawTextIfChanged(view: TextView, text: String) {
         if (view.text?.toString() != text) view.text = text
+    }
+
+    /**
+     * Iran never rides the regional-indicator emoji: that glyph
+     * is the Islamic Republic flag. Every app-generated Iran
+     * label carries the bundled high-detail lion-and-sun vector
+     * as an inline image instead, sized from the standing text
+     * so status, menus and sheets keep one flag shape at every
+     * font scale. Other countries keep their emoji flag.
+     */
+    private fun lionSunSpan(textSizePx: Float): ImageSpan {
+        val drawable = getDrawable(R.drawable.ic_flag_lion_sun)!!.mutate()
+        val height = (textSizePx * 0.86f).roundToInt().coerceAtLeast(1)
+        val width = (height * 1050f / 600f).roundToInt().coerceAtLeast(1)
+        drawable.setBounds(0, 0, width, height)
+        return ImageSpan(drawable, ImageSpan.ALIGN_CENTER)
+    }
+
+    private fun countryFlagLabel(
+        textSizePx: Float,
+        code: String?,
+        label: String,
+        separator: String = " ",
+    ): CharSequence {
+        val normalized = code?.trim()?.uppercase(Locale.ROOT)
+            ?.let { if (it == "UK") "GB" else it }
+        if (normalized != "IR") {
+            val flag = normalized?.let { Countries.flagOf(it) }.orEmpty()
+            return if (flag.isEmpty()) label else "$flag$separator$label"
+        }
+        return SpannableStringBuilder().apply {
+            append('\uFFFC')
+            setSpan(
+                lionSunSpan(textSizePx), 0, 1,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+            append(separator).append(label)
+        }
+    }
+
+    private fun countryFlagLabel(
+        view: TextView,
+        code: String?,
+        label: String,
+        separator: String = " ",
+    ): CharSequence = countryFlagLabel(view.textSize, code, label, separator)
+
+    private fun setCountryFlagText(view: TextView, code: String?, label: String) {
+        val text = countryFlagLabel(view, code, label)
+        if (view.text?.toString() != text.toString()) view.text = text
+    }
+
+    private fun iranFlagSpanned(view: TextView, text: String): CharSequence =
+        iranFlagSpanned(view.textSize, text)
+
+    /** Bidi-isolate a spanned label without flattening its flag span. */
+    private fun isolateFlagLabel(value: CharSequence): CharSequence =
+        if (!L10n.isFa) {
+            value
+        } else {
+            SpannableStringBuilder().apply {
+                append(BidiPolicy.FSI)
+                append(value)
+                append(BidiPolicy.PDI)
+            }
+        }
+
+    /**
+     * A config or subscription name is external text and can
+     * carry the Iran emoji itself. Display copies swap that one
+     * glyph for the same lion-and-sun vector; the stored name,
+     * identity matching and logs never change.
+     */
+    private fun iranFlagSpanned(textSizePx: Float, text: String): CharSequence {
+        val iranEmoji = "\uD83C\uDDEE\uD83C\uDDF7"
+        if (!text.contains(iranEmoji)) return text
+        val out = SpannableStringBuilder()
+        var start = 0
+        while (true) {
+            val hit = text.indexOf(iranEmoji, start)
+            if (hit < 0) {
+                out.append(text.substring(start))
+                return out
+            }
+            out.append(text.substring(start, hit))
+            val spanStart = out.length
+            out.append('\uFFFC')
+            out.setSpan(
+                lionSunSpan(textSizePx), spanStart, spanStart + 1,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+            start = hit + iranEmoji.length
+        }
     }
 
     private fun setVisibilityIfChanged(view: View, visibility: Int) {
@@ -1754,6 +1850,57 @@ class MainActivity : Activity() {
         line2Row.addView(
             line2View,
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        // The ping stands in a chip of its own at the logical
+        // end of line 2 (user order 2026-12-28): in Persian
+        // that is the left, exactly where the latency read
+        // before, with the IP and live dot at the right. The
+        // chip is clickable and measures the ping on tap
+        // through Engine.manualPing; the card's own tap
+        // (cleanness) never fires from the chip because the
+        // chip consumes its click. Its height rides the
+        // line 2 tier plus a small pad, so no fit tier grows
+        // a new row.
+        pingChip = TextView(this).apply {
+            gravity = Gravity.CENTER
+            textSize = ts(DesignTokens.Type.Detail)
+            fitText(ts(DesignTokens.Type.Detail))
+            typeface = displayBold
+            setTextColor(palette.primary)
+            background = rounded(
+                palette.surfaceContainerHigh,
+                DesignTokens.Radius.Full,
+                palette.outlineVariant,
+            )
+            setPadding(layoutDp(10), layoutDp(2), layoutDp(10), layoutDp(2))
+            minimumHeight = layoutDp(mainFit.statusLine2Dp + 8)
+            minWidth = layoutDp(64)
+            maxLines = 1
+            visibility = View.INVISIBLE
+            contentDescription = L10n.t("Ping. Tap to measure.")
+            runCatching { fontFeatureSettings = "tnum" }
+            setHapticClickListener {
+                if (!pingMeasuring && Engine.manualPing { delay ->
+                        handler.post {
+                            pingMeasuring = false
+                            pingNoReply = delay < 0
+                            if (alive()) refresh()
+                        }
+                    }
+                ) {
+                    pingMeasuring = true
+                    pingNoReply = false
+                    refresh()
+                }
+            }
+        }
+        addPressScale(pingChip)
+        line2Row.addView(
+            pingChip,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { marginStart = layoutDp(8) },
         )
         line2Row.minimumHeight = layoutDp(mainFit.statusLine2Dp)
         statusCard.addView(
@@ -4084,10 +4231,9 @@ class MainActivity : Activity() {
                         line1View, "Connected \u00b7 country unknown",
                     )
                 } else {
-                    setRawTextIfChanged(
-                        line1View,
-                        "${Countries.flagOf(exitCountrySnapshot)} " +
-                            Countries.nameOf(exitCountrySnapshot),
+                    setCountryFlagText(
+                        line1View, exitCountrySnapshot,
+                        Countries.nameOf(exitCountrySnapshot),
                     )
                 }
                 line1View.setTextColor(palette.onSurface)
@@ -4097,6 +4243,7 @@ class MainActivity : Activity() {
                 setVisibilityIfChanged(liveDot, View.VISIBLE)
                 val target = pingSnapshot
                 if (target > 0 && target != pingTarget) {
+                    pingNoReply = false
                     // A new heartbeat measurement landed on line 2:
                     // the live dot pulses once for it.
                     pulseDot()
@@ -4112,10 +4259,7 @@ class MainActivity : Activity() {
                             interpolator = DecelerateInterpolator()
                             addUpdateListener { animator ->
                                 pingShown = (animator.animatedValue as Float).roundToLong()
-                                setRawTextIfChanged(
-                                    line2View,
-                                    composeLine2(exitIpSnapshot),
-                                )
+                                renderPingChip()
                             }
                             start()
                         }
@@ -4124,6 +4268,8 @@ class MainActivity : Activity() {
                 setRawTextIfChanged(
                     line2View, composeLine2(exitIpSnapshot),
                 )
+                setVisibilityIfChanged(pingChip, View.VISIBLE)
+                renderPingChip()
                 renderGauge(exitIpSnapshot)
             }
             connected -> {
@@ -4138,27 +4284,38 @@ class MainActivity : Activity() {
                     liveDot,
                     if (pingSnapshot > 0) View.VISIBLE else View.INVISIBLE,
                 )
-                setRawTextIfChanged(
-                    line2View,
-                    if (pingSnapshot > 0) "$pingSnapshot ms" else "",
-                )
+                setRawTextIfChanged(line2View, "")
+                if (pingSnapshot > 0 && pingTarget < 0) {
+                    pingTarget = pingSnapshot
+                    pingShown = pingSnapshot
+                }
+                setVisibilityIfChanged(pingChip, View.VISIBLE)
+                renderPingChip()
                 renderGauge(exitIpSnapshot)
             }
             connecting -> {
                 stopPingTween()
                 setVisibilityIfChanged(liveDot, View.INVISIBLE)
+                setVisibilityIfChanged(pingChip, View.INVISIBLE)
                 val selected = Countries.of(selectedCodeSnapshot)
                 when {
+                    selectedCodeSnapshot == Engine.WARP_CODE ->
+                        setTextIfChanged(line1View, "WARP only")
                     selectedCodeSnapshot == Engine.SAVED_CODE ->
-                        setTextIfChanged(line1View, "Saved exits")
-                    selected != null -> setRawTextIfChanged(
-                        line1View, "${selected.flag} ${selected.name}",
+                        setRawTextIfChanged(
+                            line1View, savedSelectionLabel(),
+                        )
+                    selected != null -> setCountryFlagText(
+                        line1View, selected.code, selected.name,
                     )
                     selectedCodeSnapshot.isNullOrEmpty() ->
                         setTextIfChanged(line1View, "Automatic")
-                    subscriptionLabel() != null -> setRawTextIfChanged(
-                        line1View, subscriptionLabel()!!,
-                    )
+                    subscriptionLabel() != null -> {
+                        val label = iranFlagSpanned(line1View, subscriptionLabel()!!)
+                        if (line1View.text?.toString() != label.toString()) {
+                            line1View.text = label
+                        }
+                    }
                     // A saved code the list no longer offers is shown
                     // as itself, never dressed up as Automatic.
                     else -> setRawTextIfChanged(
@@ -4171,6 +4328,7 @@ class MainActivity : Activity() {
             failed -> {
                 stopPingTween()
                 setVisibilityIfChanged(liveDot, View.INVISIBLE)
+                setVisibilityIfChanged(pingChip, View.INVISIBLE)
                 if (blockingHoldSnapshot) {
                     setTextIfChanged(line1View, "Traffic blocked")
                     setTextIfChanged(line2View, statusLineSnapshot)
@@ -4184,6 +4342,7 @@ class MainActivity : Activity() {
             else -> {
                 stopPingTween()
                 setVisibilityIfChanged(liveDot, View.INVISIBLE)
+                setVisibilityIfChanged(pingChip, View.INVISIBLE)
                 setTextIfChanged(line1View, "Not connected")
                 line1View.setTextColor(palette.onSurfaceVariant)
                 setTextIfChanged(line2View, "")
@@ -4206,9 +4365,12 @@ class MainActivity : Activity() {
         }
         // Country card. The flag wash follows the country
         // the card names: a specific selection previews its
-        // flag, Automatic and the pools show the proven
-        // exit while connected, and no country means the
-        // plain card. When the wash stands for the named
+        // flag, Automatic, WARP only and the pools show the
+        // proven exit while connected, and no country means
+        // the plain card. WARP only names no country, so it
+        // rides the Automatic road here exactly: plain
+        // before proof, the proven exit's flag after it.
+        // When the wash stands for the named
         // country the flag emoji leaves the value, so the
         // flag never appears twice.
         val selected = Countries.of(selectedCodeSnapshot)
@@ -4220,21 +4382,28 @@ class MainActivity : Activity() {
         )
         if (::flagWashView.isInitialized) flagWashView.show(washCode)
         when {
+            selectedCodeSnapshot == Engine.WARP_CODE ->
+                setTextIfChanged(countryValueView, "WARP only")
             selectedCodeSnapshot == Engine.SAVED_CODE ->
-                setTextIfChanged(countryValueView, "Saved exits")
+                setRawTextIfChanged(
+                    countryValueView, savedSelectionLabel(),
+                )
             selected != null && washCode == FlagWashPolicy.normalize(
                 selectedCodeSnapshot,
             ) && flagWashView.isShowing(washCode) ->
                 setRawTextIfChanged(countryValueView, selected.name)
-            selected != null -> setRawTextIfChanged(
-                countryValueView, "${selected.flag} ${selected.name}",
+            selected != null -> setCountryFlagText(
+                countryValueView, selected.code, selected.name,
             )
             selectedCodeSnapshot.isNullOrEmpty() -> setTextIfChanged(
                 countryValueView, "Automatic \u00b7 checked first",
             )
-            subscriptionLabel() != null -> setRawTextIfChanged(
-                countryValueView, subscriptionLabel()!!,
-            )
+            subscriptionLabel() != null -> {
+                val label = iranFlagSpanned(countryValueView, subscriptionLabel()!!)
+                if (countryValueView.text?.toString() != label.toString()) {
+                    countryValueView.text = label
+                }
+            }
             else -> setRawTextIfChanged(
                 countryValueView, selectedCodeSnapshot!!,
             )
@@ -4256,15 +4425,43 @@ class MainActivity : Activity() {
         pingAnimator = null
         pingTarget = -1
         pingShown = -1
+        pingNoReply = false
     }
 
-    /** Line 2 while connected: the exit IP and the latency as currently displayed (it tweens). */
+    /** Line 2 while connected: the exit IP alone; the ping stands in its own chip. */
     private fun composeLine2(exitIp: String): String {
-        val raw = if (pingShown > 0) "$exitIp · $pingShown ms" else exitIp
-        // Persian: isolate IP and latency as separate Latin
-        // units so the RTL paragraph keeps IP at the start
-        // beside the live dot instead of reversing blocks.
-        return if (L10n.isFa) BidiPolicy.isolateLatinRuns(raw) else raw
+        // Persian: isolate the IP as one Latin unit so the
+        // RTL paragraph keeps it at the start beside the
+        // live dot instead of reversing blocks.
+        return if (L10n.isFa) BidiPolicy.isolateLatinRuns(exitIp) else exitIp
+    }
+
+    /**
+     * The ping chip's text, one state at a time: measuring
+     * while a manual ping runs, no reply after a manual
+     * silence, the tweened latency while one stands, and
+     * the word Ping before any measurement. The latency is
+     * one LTR isolate in Persian so number and unit never
+     * reverse inside the chip.
+     */
+    private fun renderPingChip() {
+        if (!::pingChip.isInitialized) return
+        when {
+            pingMeasuring ->
+                setTextIfChanged(pingChip, "Measuring…")
+            pingNoReply ->
+                setTextIfChanged(pingChip, "No reply")
+            pingShown > 0 -> setRawTextIfChanged(
+                pingChip,
+                if (L10n.isFa) {
+                    "${BidiPolicy.LRI}$pingShown ms${BidiPolicy.PDI}"
+                } else {
+                    "$pingShown ms"
+                },
+            )
+            else -> setTextIfChanged(pingChip, "Ping")
+        }
+        pingChip.contentDescription = L10n.t("Ping. Tap to measure.")
     }
 
     /**
@@ -4497,11 +4694,10 @@ class MainActivity : Activity() {
                 // only the bottom one mirrored: a landscape
                 // status or cutout inset taller than the
                 // navigation inset slid the handle under it.
-                val bottomSpace = dp(16) + lastBarInsetsPx[3]
                 val topSpace = maxOf(
-                    bottomSpace, dp(8) + lastBarInsetsPx[1],
+                    dp(8) + lastBarInsetsPx[3], dp(8) + lastBarInsetsPx[1],
                 )
-                (windowHeightPx() - topSpace - bottomSpace)
+                (windowHeightPx() - topSpace)
                     .coerceAtLeast(dp(96))
             } else {
                 (windowHeightPx() * heightFraction).toInt()
@@ -4512,7 +4708,7 @@ class MainActivity : Activity() {
         /** The sheet's live height: the opening height, or grown toward [maxHeightPx] by the handle. */
         private var currentHeightPx: Int = sheetHeightPx
         /** The card's bottom margin: the exit travel clears height plus margin. */
-        private val bottomMarginPx: Int = dp(16)
+        private val bottomMarginPx: Int = 0
         private var insetBottomPx: Int = lastBarInsetsPx[3]
         /** Keyboard height while it stands over this sheet. */
         private var imeBottomPx: Int = 0
@@ -4535,6 +4731,42 @@ class MainActivity : Activity() {
         private var cornerRadiusPx: Int = dp(DesignTokens.Radius.SheetTop)
         /** The caller's own sheet padding, captured before the dock adds insets to it. */
         private var basePaddingPx: IntArray? = null
+        private val endPaddedScrolls = ArrayList<ScrollView>()
+        private val endPaddedFooters = ArrayList<View>()
+        /**
+         * No bottom band (device report 2026-12-26): the
+         * sheet stands on the bottom edge and its scroll
+         * viewport runs to that edge, content scrolling
+         * behind the transparent navigation pill. The
+         * navigation inset rides inside the scroll as end
+         * padding, so the last row rests clear of the pill
+         * at maximum scroll instead of clipping above an
+         * empty band of sheet padding, floating margin and
+         * inset stacked under the viewport.
+         */
+        fun registerEndPaddedScroll(scroll: ScrollView) {
+            scroll.clipToPadding = false
+            if (scroll !in endPaddedScrolls) endPaddedScrolls.add(scroll)
+            applyEndPadding()
+        }
+        /** Pinned footer rows clear the pill the same way, inside their own padding. */
+        fun registerEndPaddedFooter(footer: View) {
+            if (footer !in endPaddedFooters) endPaddedFooters.add(footer)
+            applyEndPadding()
+        }
+        private fun applyEndPadding() {
+            val end = dp(DesignTokens.Space.S2) + insetBottomPx
+            for (scroll in endPaddedScrolls) {
+                if (scroll.paddingBottom != end) {
+                    scroll.setPadding(scroll.paddingLeft, scroll.paddingTop, scroll.paddingRight, end)
+                }
+            }
+            for (footer in endPaddedFooters) {
+                if (footer.paddingBottom != end) {
+                    footer.setPadding(footer.paddingLeft, footer.paddingTop, footer.paddingRight, end)
+                }
+            }
+        }
         /** Exit travel at the live height, so a grown sheet still clears the screen. */
         private val travelPx: Int
             get() = currentHeightPx + bottomMarginPx + insetBottomPx
@@ -4633,7 +4865,7 @@ class MainActivity : Activity() {
                 isClickable = true
                 orientation = LinearLayout.VERTICAL
                 val pad = DesignTokens.Component.SheetPaddingDp
-                setPadding(dp(pad), 0, dp(pad), dp(DesignTokens.Space.S2))
+                setPadding(dp(pad), 0, dp(pad), 0)
                 // Edge to edge left and right (user order
                 // 2026-12-12): no side margins, top corners rounded,
                 // bottom corners square against the screen edges.
@@ -4785,6 +5017,15 @@ class MainActivity : Activity() {
             dialog = Dialog(this@MainActivity)
             localeTextDirection(root)
             dialog.setContentView(root)
+            // No platform window animation beside our
+            // own: the Material dialog theme fades the
+            // whole window in and out while the sheet
+            // itself translates and the scrim fades, so
+            // opening and closing showed the sheet twice
+            // overlapping, once at rest fading and once
+            // travelling (device video 2026-12-28). The
+            // manual enter and exit own the motion alone.
+            dialog.window?.setWindowAnimations(0)
             // Not framework-cancelable: back and outside touches reach
             // the animated exit through our own handlers, never an
             // instant framework dismiss.
@@ -4906,6 +5147,16 @@ class MainActivity : Activity() {
             }
             dismissing = true
             noteDismissStarted()
+            // The leaving window stops eating touches at
+            // once (device report 2026-12-27: no button
+            // answered for about a second after closing a
+            // menu). The exit animation still runs its
+            // full course over the app, but taps land on
+            // the app under it from this frame, never on
+            // the invisible full-screen scrim.
+            dialog.window?.addFlags(
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            )
             if (!ValueAnimator.areAnimatorsEnabled()) {
                 runCatching { dialog.dismiss() }
                 noteDismissed()
@@ -4981,8 +5232,10 @@ class MainActivity : Activity() {
             // taller, and its height shrinks to the room left
             // so the handle and title never leave the top of
             // the window when the keyboard rises in landscape.
-            val bottomInsetPx = maxOf(insetBottomPx, imeBottomPx)
-            val restBottomMarginPx = bottomMarginPx + bottomInsetPx
+            // Bottom edge, never floating over the pill:
+            // only the keyboard lifts the sheet, the
+            // navigation inset is end padding inside.
+            val restBottomMarginPx = bottomMarginPx + imeBottomPx
             val bottomMargin = (restBottomMarginPx * (1f - dock)).roundToInt()
             val rawHeightPx = if (liftPx >= 0f) {
                 sheetHeightPx + liftPx.roundToInt() +
@@ -5051,13 +5304,13 @@ class MainActivity : Activity() {
             val padLeft = base[0] + (barInsetsPx[0] * dock).roundToInt()
             val padTop = base[1] + (barInsetsPx[1] * dock).roundToInt()
             val padRight = base[2] + (barInsetsPx[2] * dock).roundToInt()
-            val padBottom = base[3] +
-                (maxOf(barInsetsPx[3], imeBottomPx) * dock).roundToInt()
+            val padBottom = base[3]
             if (padLeft != sheet.paddingLeft || padTop != sheet.paddingTop ||
                 padRight != sheet.paddingRight || padBottom != sheet.paddingBottom
             ) {
                 sheet.setPadding(padLeft, padTop, padRight, padBottom)
             }
+            applyEndPadding()
             scrim.alpha = DesignTokens.ScrimAlpha *
                 (1f - (sheet.translationY / dismissTravelPx).coerceIn(0f, 1f))
         }
@@ -5432,7 +5685,14 @@ class MainActivity : Activity() {
         fun shouldConsumeNested(up: Boolean, contentScrollY: Int): Boolean {
             if (dismissing) return false
             return if (up) {
-                sheet.translationY > 0f || currentHeightPx < maxHeightPx
+                // Judged by lift, never by height against
+                // maxHeightPx: a fullscreen sheet at maximum
+                // lift stands window minus navigation inset
+                // tall, so height never reached the window
+                // height, every upward swipe was taken over
+                // by hand, and release settled instead of
+                // flinging (device report 2026-12-27).
+                sheet.translationY > 0f || liftPx < maxLiftPx - 1f
             } else {
                 // Downward at the content top always
                 // belongs to the sheet, growing or not:
@@ -5466,8 +5726,21 @@ class MainActivity : Activity() {
             return if (leftover > 0f) leftover.roundToInt() else 0
         }
 
-        /** True once the sheet sits at its maximum height. */
-        val nestedAtMax: Boolean get() = currentHeightPx >= maxHeightPx
+        /** True once the sheet sits at its maximum lift. */
+        val nestedAtMax: Boolean get() = liftPx >= maxLiftPx - 1f
+
+        /** Lift travel still open upward, for the fling bound. */
+        val nestedUpTravelPx: Float
+            get() = (maxLiftPx - liftPx).coerceAtLeast(0f)
+
+        /** Lift travel still open downward to full exit. */
+        val nestedDownTravelPx: Float
+            get() = (liftPx + dismissTravelPx).coerceAtLeast(0f)
+
+        /** True while the sheet stands between rest heights. */
+        val nestedBetweenRests: Boolean
+            get() = liftPx > 1f && liftPx < maxLiftPx - 1f ||
+                liftPx < -1f
     }
 
     /**
@@ -5623,6 +5896,113 @@ class MainActivity : Activity() {
         private val slopPx: Int =
             ViewConfiguration.get(this@MainActivity).scaledTouchSlop
 
+        // One continuous fling across sheet and content
+        // (device report 2026-12-27: momentum stopped at
+        // finger lift in every menu). The platform fling
+        // scrolls content alone and dies at its edges, and
+        // the sheet settle expands or shrinks alone and
+        // dies at its rest, so a flick that crossed from
+        // one to the other stopped dead at the seam. This
+        // scroller runs one virtual position instead:
+        // upward travel expands the sheet first and the
+        // leftover scrolls content, downward travel
+        // scrolls content to its top first and the
+        // leftover shrinks then closes the sheet, all at
+        // the finger's release velocity with platform
+        // friction, no stop and restart at the seam.
+        private val flingScroller = OverScroller(this@MainActivity)
+        private var flingLastY = 0
+        private var flingDirection = 0
+
+        private fun maxScrollYPx(): Int {
+            val range = computeVerticalScrollRange()
+            val extent = computeVerticalScrollExtent()
+            return (range - extent).coerceAtLeast(0)
+        }
+
+        override fun fling(velocityY: Int) {
+            if (velocityY == 0 || height == 0 || session.isDismissed) return
+            val upTravel = session.nestedUpTravelPx.roundToInt() +
+                (maxScrollYPx() - scrollY).coerceAtLeast(0)
+            val downTravel = scrollY +
+                session.nestedDownTravelPx.roundToInt()
+            val bound = if (velocityY > 0) upTravel else downTravel
+            if (bound <= 0) return
+            flingDirection = if (velocityY > 0) 1 else -1
+            flingLastY = 0
+            flingScroller.fling(
+                0, 0, 0, velocityY,
+                0, 0, -downTravel, upTravel,
+            )
+            postInvalidateOnAnimation()
+        }
+
+        private fun abortFling() {
+            if (!flingScroller.isFinished) flingScroller.abortAnimation()
+            flingDirection = 0
+        }
+
+        override fun computeScroll() {
+            super.computeScroll()
+            if (flingScroller.isFinished) return
+            if (!flingScroller.computeScrollOffset()) {
+                finishFling()
+                return
+            }
+            val y = flingScroller.currY
+            val delta = y - flingLastY
+            flingLastY = y
+            if (delta > 0) {
+                val leftover = session.applyNestedDelta(delta.toFloat())
+                if (leftover > 0) scrollBy(0, leftover)
+            } else if (delta < 0) {
+                val contentDelta = minOf(scrollY, -delta)
+                if (contentDelta > 0) scrollBy(0, -contentDelta)
+                val sheetDelta = -delta - contentDelta
+                if (sheetDelta > 0) {
+                    session.applyNestedDelta(-sheetDelta.toFloat())
+                }
+            }
+            // A downward fling that carried the sheet to
+            // its exit travel is done, however much
+            // momentum the scroller still holds: letting
+            // it decay unseen kept the full-screen dialog
+            // window over the app, eating every tap for
+            // about a second after the menu had visibly
+            // closed (device report 2026-12-27). Finish
+            // now; finishFling dismisses from here.
+            if (flingDirection < 0 &&
+                session.nestedDownTravelPx <= 1f
+            ) {
+                flingScroller.abortAnimation()
+                finishFling()
+                return
+            }
+            if (session.isDismissed) {
+                abortFling()
+                return
+            }
+            postInvalidateOnAnimation()
+        }
+
+        private fun finishFling() {
+            val direction = flingDirection
+            flingDirection = 0
+            if (direction == 0 || session.isDismissed) return
+            // Momentum spent between rests settles to the
+            // nearer rest; momentum that carried the sheet
+            // to its exit travel closes it. At maximum or
+            // at rest with content scrolled, nothing moves.
+            if (session.nestedDownTravelPx <= 1f) {
+                session.settleRelease(session.minFlingVelocity + 1f)
+            } else if (session.nestedBetweenRests) {
+                session.settleRelease(0f)
+            }
+        }
+
+        /** The history glide owns the platform scroller after this. */
+        fun abortSheetFling() = abortFling()
+
         /**
          * The real end of a gesture on this list, with the
          * finger's velocity in the ScrollView.fling sign
@@ -5657,6 +6037,7 @@ class MainActivity : Activity() {
         override fun dispatchTouchEvent(event: MotionEvent): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    abortFling()
                     activePointerId = event.getPointerId(0)
                     lastRawY = event.rawY
                     totalDrag = 0f
@@ -5814,7 +6195,15 @@ class MainActivity : Activity() {
                         onRealTouchEnd?.invoke(0f, true)
                         return true
                     }
-                    if (session.nestedAtMax && velocityY < -session.minFlingVelocity) {
+                    if (kotlin.math.abs(velocityY) >
+                        session.minFlingVelocity
+                    ) {
+                        // One fling across the seam both ways:
+                        // up expands then scrolls, down
+                        // shrinks then closes, at the
+                        // finger's velocity. Settling the
+                        // sheet alone stopped the sweep at
+                        // finger lift (2026-12-27).
                         fling((-velocityY).roundToInt())
                     } else {
                         session.settleRelease(velocityY)
@@ -6202,6 +6591,15 @@ class MainActivity : Activity() {
             dialog = Dialog(this@MainActivity)
             localeTextDirection(root)
             dialog.setContentView(root)
+            // No platform window animation beside our
+            // own: the Material dialog theme fades the
+            // whole window in and out while the sheet
+            // itself translates and the scrim fades, so
+            // opening and closing showed the sheet twice
+            // overlapping, once at rest fading and once
+            // travelling (device video 2026-12-28). The
+            // manual enter and exit own the motion alone.
+            dialog.window?.setWindowAnimations(0)
             // Not framework-cancelable, and no framework
             // cancel-on-touch-outside either: back reaches the
             // animated exit through our own handler, and an outside
@@ -6309,6 +6707,13 @@ class MainActivity : Activity() {
             }
             dismissing = true
             noteDismissStarted()
+            // Same touch road as the sheets: the leaving
+            // panel window stops eating touches at exit
+            // start, so the app under it answers taps
+            // while the fade runs (2026-12-27).
+            dialog.window?.addFlags(
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            )
             if (!ValueAnimator.areAnimatorsEnabled()) {
                 runCatching { dialog.dismiss() }
                 noteDismissed()
@@ -7757,6 +8162,8 @@ class MainActivity : Activity() {
             overScrollMode = View.OVER_SCROLL_NEVER
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(DesignTokens.Space.S2))
         }
         scroll.addView(
             content,
@@ -8624,6 +9031,13 @@ class MainActivity : Activity() {
         row.addView(
             TextView(this).apply {
                 text = L10n.t(label)
+                // Logical start beside the switch in
+                // every script, the selectorLabel road:
+                // a Latin-carrying label must not align
+                // by its first strong character.
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                textDirection = appTextDirection()
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                 textSize = DesignTokens.Type.Body
                 setTextColor(palette.onSurface)
             },
@@ -8671,7 +9085,6 @@ class MainActivity : Activity() {
             cancelBatteryRechecks()
             batteryEntry = null
             gpsStandingRefresh = null
-            dnsStatusRefresh = null
             unregisterOverlay(OverlayKind.SETTINGS)
         }
         val panel = session.panel
@@ -8723,7 +9136,10 @@ class MainActivity : Activity() {
             overScrollMode = View.OVER_SCROLL_NEVER
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(DesignTokens.Space.S2))
         }
+        panel.setPadding(panel.paddingLeft, panel.paddingTop, panel.paddingRight, 0)
         scroll.addView(
             content,
             FrameLayout.LayoutParams(
@@ -8841,14 +9257,6 @@ class MainActivity : Activity() {
             ?: Engine.geoSource(this@MainActivity)
         var stagedManualBypass = restoredSettings?.manualBypass
             ?: Engine.manualBypass(this@MainActivity)
-        var stagedManualDnsMode = restoredSettings?.manualDnsMode
-            ?: Engine.manualDnsMode(this@MainActivity)
-        var stagedManualDnsCustom = restoredSettings?.manualDnsCustom
-            ?: Engine.manualDnsCustom(this@MainActivity)
-        var stagedDomesticDnsMode = restoredSettings?.domesticDnsMode
-            ?: Engine.domesticDnsMode(this@MainActivity)
-        var stagedDomesticDnsCustom = restoredSettings?.domesticDnsCustom
-            ?: Engine.domesticDnsCustom(this@MainActivity)
         var stagedPerAppEnabled = restoredSettings?.perAppEnabled
             ?: Engine.perAppEnabled(this@MainActivity)
         var stagedPerAppBypass = restoredSettings?.perAppBypass
@@ -8977,6 +9385,9 @@ class MainActivity : Activity() {
                 texts.addView(
                     TextView(this@MainActivity).apply {
                         text = L10n.isolate(entry.label)
+                        gravity = Gravity.START
+                        textDirection = appTextDirection()
+                        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                         textSize = DesignTokens.Type.Body
                         setTextColor(palette.onSurface)
                         fitText(DesignTokens.Type.Body)
@@ -8989,6 +9400,9 @@ class MainActivity : Activity() {
                 texts.addView(
                     TextView(this@MainActivity).apply {
                         text = entry.packageName
+                        gravity = Gravity.START
+                        textDirection = View.TEXT_DIRECTION_LTR
+                        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                         textSize = DesignTokens.Type.Small
                         setTextColor(palette.onSurfaceVariant)
                         ellipsize = TextUtils.TruncateAt.MIDDLE
@@ -9189,12 +9603,10 @@ class MainActivity : Activity() {
             ),
         )
         val saveButton = panelIconButton(R.drawable.ic_check, "Save settings") {
-            // Manual lists never save with a line silently
-            // dropped: an invalid line blocks the tick and the
-            // validation line under the field names it. The
-            // custom DNS list binds only while Custom is the
-            // staged mode, so a half-typed list left behind
-            // under Auto cannot trap unrelated saves.
+            // The manual bypass list never saves with a line
+            // silently dropped: an invalid line blocks the
+            // tick and the validation line under the field
+            // names it.
             if (ManualRouting.parse(stagedManualBypass).invalid.isNotEmpty()) {
                 Toast.makeText(
                     this@MainActivity,
@@ -9203,50 +9615,17 @@ class MainActivity : Activity() {
                 ).show()
                 return@panelIconButton
             }
-            for ((dnsMode, dnsCustom, forRemote) in listOf(
-                Triple(stagedManualDnsMode, stagedManualDnsCustom, true),
-                Triple(stagedDomesticDnsMode, stagedDomesticDnsCustom, false),
-            )) {
-                if (dnsMode == "custom") {
-                    // The remote list rides the chain, where a
-                    // private address names the exit network's
-                    // space, so it is judged forRemote exactly
-                    // as the serving road parses it; the
-                    // domestic list dials direct, where a
-                    // private resolver is legitimate.
-                    val dnsParsed = ManualRouting.parseDns(
-                        dnsCustom, forRemote = forRemote,
-                    )
-                    if (dnsParsed.invalid.isNotEmpty()) {
-                        Toast.makeText(
-                            this@MainActivity,
-                            L10n.t("Fix the invalid DNS lines first."),
-                            Toast.LENGTH_LONG,
-                        ).show()
-                        return@panelIconButton
-                    }
-                    if (dnsParsed.servers.isEmpty()) {
-                        Toast.makeText(
-                            this@MainActivity,
-                            L10n.t("Enter at least one DNS server"),
-                            Toast.LENGTH_LONG,
-                        ).show()
-                        return@panelIconButton
-                    }
-                }
-            }
             // LAN validation binds only while sharing is on: a stale
             // or half-typed port must not block saving unrelated
             // settings with sharing off. Off keeps the saved port.
             val parsedPort = stagedLanPort.trim().toIntOrNull()
             if (stagedLanSharing && (parsedPort == null || parsedPort !in 1..65535 ||
                     parsedPort == CoreManager.SOCKS_PORT ||
-                    parsedPort == CoreManager.DNS_TEST_PORT ||
                     parsedPort == AetherSupervisor.PORT)
             ) {
                 Toast.makeText(
                     this@MainActivity,
-                    L10n.t("Port must be 1 to 65535, not ${CoreManager.SOCKS_PORT}, ${CoreManager.DNS_TEST_PORT} or ${AetherSupervisor.PORT}"),
+                    L10n.t("Port must be 1 to 65535, not ${CoreManager.SOCKS_PORT} or ${AetherSupervisor.PORT}"),
                     Toast.LENGTH_LONG,
                 ).show()
                 return@panelIconButton
@@ -9258,7 +9637,6 @@ class MainActivity : Activity() {
             } else {
                 parsedPort?.takeIf {
                     it in 1..65535 && it != CoreManager.SOCKS_PORT &&
-                        it != CoreManager.DNS_TEST_PORT &&
                         it != AetherSupervisor.PORT
                 } ?: Engine.lanPort(this@MainActivity)
             }
@@ -9290,10 +9668,6 @@ class MainActivity : Activity() {
                     stagedBypassLan != Engine.bypassLan(this@MainActivity) ||
                     stagedGeoSource != Engine.geoSource(this@MainActivity) ||
                     stagedManualBypass != Engine.manualBypass(this@MainActivity) ||
-                    stagedManualDnsMode != Engine.manualDnsMode(this@MainActivity) ||
-                    stagedManualDnsCustom != Engine.manualDnsCustom(this@MainActivity) ||
-                    stagedDomesticDnsMode != Engine.domesticDnsMode(this@MainActivity) ||
-                    stagedDomesticDnsCustom != Engine.domesticDnsCustom(this@MainActivity) ||
                     stagedPerAppEnabled != Engine.perAppEnabled(this@MainActivity) ||
                     stagedPerAppBypass != Engine.perAppBypass(this@MainActivity) ||
                     stagedPerAppSet.toSet() != Engine.perAppSet(this@MainActivity) ||
@@ -9312,10 +9686,6 @@ class MainActivity : Activity() {
             }
             Engine.setGeoSource(this@MainActivity, stagedGeoSource)
             Engine.setManualBypass(this@MainActivity, stagedManualBypass)
-            Engine.setManualDnsMode(this@MainActivity, stagedManualDnsMode)
-            Engine.setManualDnsCustom(this@MainActivity, stagedManualDnsCustom)
-            Engine.setDomesticDnsMode(this@MainActivity, stagedDomesticDnsMode)
-            Engine.setDomesticDnsCustom(this@MainActivity, stagedDomesticDnsCustom)
             Engine.setPerAppEnabled(this@MainActivity, stagedPerAppEnabled)
             Engine.setPerAppBypass(this@MainActivity, stagedPerAppBypass)
             Engine.setPerAppSet(this@MainActivity, stagedPerAppSet.toSet())
@@ -10108,7 +10478,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
         ))
         val routingBody = section(
-            "Routing and DNS",
+            "Routing",
             "Iranian and local sites and addresses open directly, and so does " +
                 "BitTorrent traffic. Ads are blocked, and UDP to port 443 is blocked. " +
                 "Names for the direct sites are resolved by this phone's own DNS, " +
@@ -10121,7 +10491,7 @@ class MainActivity : Activity() {
                 "directly and skip routing, and the entry port also skips your " +
                 "exit config.",
         )
-        // GPS spoofing entry directly after Routing and DNS
+        // GPS spoofing entry directly after Routing
         // (user order): opening it shows the explanation, one
         // switch, and the Developer options button for the
         // mock location app selection. Body filled below.
@@ -10175,9 +10545,7 @@ class MainActivity : Activity() {
                     lanPassword: String, lanPort: String,
                     themeId: String, pureBlack: Boolean,
                     accentId: String, geoSource: String,
-                    manualBypass: String, manualDnsMode: String,
-                    manualDnsCustom: String, domesticDnsMode: String,
-                    domesticDnsCustom: String, perAppEnabled: Boolean,
+                    manualBypass: String, perAppEnabled: Boolean,
                     perAppBypass: Boolean, perAppSet: Set<String>,
                     gpsEnabled: Boolean,
                 ): String = listOf<Any?>(
@@ -10186,9 +10554,7 @@ class MainActivity : Activity() {
                     lanUsername.hashCode(), lanUsername.length,
                     lanPassword.hashCode(), lanPassword.length,
                     lanPort, themeId, pureBlack, accentId,
-                    geoSource, manualBypass, manualDnsMode,
-                    manualDnsCustom, domesticDnsMode,
-                    domesticDnsCustom, perAppEnabled,
+                    geoSource, manualBypass, perAppEnabled,
                     perAppBypass, perAppSet.sorted(), gpsEnabled,
                 ).toString()
                 val stagedSnapshot = snapshotOf(
@@ -10199,9 +10565,7 @@ class MainActivity : Activity() {
                     stagedLanPassword, stagedLanPort,
                     stagedTheme.id, stagedPureBlack,
                     stagedAccent.id, stagedGeoSource,
-                    stagedManualBypass, stagedManualDnsMode,
-                    stagedManualDnsCustom, stagedDomesticDnsMode,
-                    stagedDomesticDnsCustom, stagedPerAppEnabled,
+                    stagedManualBypass, stagedPerAppEnabled,
                     stagedPerAppBypass, stagedPerAppSet.toSet(),
                     stagedGpsEnabled,
                 )
@@ -10221,10 +10585,6 @@ class MainActivity : Activity() {
                     Engine.appAccentId(this@MainActivity),
                     Engine.geoSource(this@MainActivity),
                     Engine.manualBypass(this@MainActivity),
-                    Engine.manualDnsMode(this@MainActivity),
-                    Engine.manualDnsCustom(this@MainActivity),
-                    Engine.domesticDnsMode(this@MainActivity),
-                    Engine.domesticDnsCustom(this@MainActivity),
                     Engine.perAppEnabled(this@MainActivity),
                     Engine.perAppBypass(this@MainActivity),
                     Engine.perAppSet(this@MainActivity),
@@ -10312,7 +10672,6 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, isChecked ->
                 playMainHaptic()
                 stagedRoutingEnabled = isChecked
-                dnsStatusRefresh?.invoke()
             }
         }
         routingSwitch.contentDescription = L10n.t("Routing")
@@ -10459,8 +10818,8 @@ class MainActivity : Activity() {
         )
         routingBody.addView(status)
 
-        // Manual bypass and manual DNS at the bottom of the
-        // Routing entry (user order), after the routing data
+        // Manual bypass at the bottom of the Routing entry
+        // (user order), after the routing data
         // source rows, the update button and its status.
         // Staged like every setting: the fields mutate only
         // the staged values and the header tick saves, blocked
@@ -10653,7 +11012,6 @@ class MainActivity : Activity() {
             "Manual bypass",
         ) { text ->
             stagedManualBypass = text
-            dnsStatusRefresh?.invoke()
             bypassValidationRun?.let { bypassValidation.removeCallbacks(it) }
             val run = Runnable { refreshBypassValidation() }
             bypassValidationRun = run
@@ -10671,447 +11029,6 @@ class MainActivity : Activity() {
         routingBody.addView(manualNote(
             "Your entries stay on this phone and are not written to the shared log.",
         ).apply { setPadding(0, dp(DesignTokens.Space.S1), 0, 0) })
-
-        routingBody.addView(manualLabel("Manual DNS"))
-        routingBody.addView(manualNote(
-            "Remote DNS resolves names through your connection, " +
-                "inside the tunnel. Domestic DNS resolves direct " +
-                "sites on this phone's own road. Changes apply " +
-                "when the connection next rebuilds, and the DNS " +
-                "cache clears with it. In a manual list, blank " +
-                "lines, # comments and duplicates are fine.",
-        ))
-        // Dropdown rows in the section shape: a closed row
-        // naming the choice, chevron turning with the gentle
-        // expand curve, choices unfolding under it. Manual
-        // unfolds its field the same way.
-        fun dnsDropdown(
-            label: String,
-            choices: List<Pair<String, String>>,
-            current: () -> String,
-            onPick: (String) -> Unit,
-        ): Pair<LinearLayout, () -> Unit> {
-            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            box.addView(manualLabel(label))
-            val valueText = selectorLabel("").apply {
-                fitText(DesignTokens.Type.Body)
-            }
-            val chevron = ImageView(this).apply {
-                setImageResource(R.drawable.ic_chevron)
-                imageTintList = android.content.res.ColorStateList.valueOf(palette.onSurfaceVariant)
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-            val list = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                visibility = View.GONE
-            }
-            var open = false
-            fun refreshValue() {
-                val picked = choices.firstOrNull { it.first == current() } ?: choices.first()
-                valueText.text = L10n.t(picked.second)
-            }
-            val marks = ArrayList<TextView>()
-            val rows = ArrayList<LinearLayout>()
-            fun markRows() {
-                for ((index, choice) in choices.withIndex()) {
-                    val selected = choice.first == current()
-                    marks[index].text = if (selected) "●" else "○"
-                    marks[index].setTextColor(
-                        if (selected) palette.primary else palette.onSurfaceVariant,
-                    )
-                    rows[index].contentDescription = L10n.t(choice.second) +
-                        if (selected) L10n.t(", selected") else ""
-                }
-                refreshValue()
-            }
-            val header = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(DesignTokens.Component.MinTouchDp)
-                setPadding(dp(DesignTokens.Space.S2), dp(10), dp(DesignTokens.Space.S2), dp(10))
-                background = rounded(
-                    palette.surfaceContainerHigh, DesignTokens.Radius.Chip,
-                    palette.outlineVariant,
-                )
-                contentDescription = L10n.t(label)
-                setHapticClickListener {
-                    open = !open
-                    animateSubmenuBody(list, open)
-                    chevron.animate().rotation(if (open) 180f else 0f)
-                        .setDuration(
-                            if (open) DesignTokens.Motion.ExpandMs
-                            else DesignTokens.Motion.CollapseMs,
-                        )
-                        .setInterpolator(
-                            if (open) DesignTokens.Motion.emphasized()
-                            else DesignTokens.Motion.emphasizedAccelerate(),
-                        ).start()
-                }
-            }
-            addPressScale(header)
-            header.addView(
-                valueText,
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
-            )
-            header.addView(
-                chevron,
-                LinearLayout.LayoutParams(
-                    dp(DesignTokens.Component.MinTouchDp),
-                    dp(DesignTokens.Component.MinTouchDp),
-                ),
-            )
-            box.addView(header)
-            for (choice in choices) {
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    minimumHeight = dp(DesignTokens.Component.MinTouchDp)
-                    setPadding(dp(DesignTokens.Space.S1), dp(12), dp(DesignTokens.Space.S1), dp(12))
-                    val states = StateListDrawable()
-                    states.addState(
-                        intArrayOf(android.R.attr.state_pressed),
-                        rounded(palette.surfaceContainerHigh, DesignTokens.Radius.Chip),
-                    )
-                    states.addState(intArrayOf(), rounded(Color.TRANSPARENT, DesignTokens.Radius.Chip))
-                    background = states
-                    setHapticClickListener {
-                        onPick(choice.first)
-                        markRows()
-                        open = false
-                        animateSubmenuBody(list, false)
-                        chevron.animate().rotation(0f)
-                            .setDuration(DesignTokens.Motion.CollapseMs)
-                            .setInterpolator(DesignTokens.Motion.emphasizedAccelerate()).start()
-                    }
-                }
-                addPressScale(row)
-                row.addView(
-                    selectorLabel(L10n.t(choice.second)),
-                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
-                )
-                val mark = TextView(this).apply {
-                    textSize = DesignTokens.Type.Detail
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }
-                marks.add(mark)
-                rows.add(row)
-                row.addView(mark)
-                list.addView(row)
-            }
-            box.addView(list)
-            markRows()
-            return box to { markRows() }
-        }
-        val dnsStatusLine = validationLine()
-        fun dnsChoiceLabel(mode: String, choices: List<Pair<String, String>>): String =
-            L10n.t((choices.firstOrNull { it.first == mode } ?: choices.first()).second)
-        val remoteDnsChoices = listOf(
-            "auto" to "Auto",
-            "cloudflare" to "Cloudflare",
-            "google" to "Google",
-            "quad9" to "Quad9",
-            "adguard" to "AdGuard",
-            "verisign" to "Verisign",
-            "dyn" to "Dyn",
-            "custom" to "Manual",
-        )
-        val domesticDnsChoices = listOf(
-            "system" to "System",
-            "electro" to "Electro",
-            "radar" to "Radar Game",
-            "shecan" to "Shecan",
-            "yandex" to "Yandex",
-            "alidns" to "AliDNS",
-            "custom" to "Manual",
-        )
-        // Geo validity is read once per settings open: the
-        // parse walks the geo files and the status refresh
-        // runs on every routing toggle and bypass keystroke.
-        var dnsGeoValid: Boolean? = null
-        fun refreshDnsStatus() {
-            // FakeDNS truth, the serving road exactly:
-            // routing active is routing on AND geo valid
-            // (CoreManager), and manual names count only as
-            // direct scopes, geo-filtered and private-free
-            // (ManualRouting.directDomainScopes). A private
-            // or geosite-only manual list, or routing on
-            // over broken geo, stands no fakedns server and
-            // the line must not claim one.
-            val geoValid = dnsGeoValid
-                ?: GeoAssets.allValid(filesDir).also { dnsGeoValid = it }
-            val routingActive = stagedRoutingEnabled && geoValid
-            val manualScopes = ManualRouting.directDomainScopes(
-                ManualRouting.parse(stagedManualBypass),
-                includeGeo = routingActive,
-            )
-            val fakeDnsOn = routingActive || manualScopes.isNotEmpty()
-            // Staged marker: the line reads staged values, so
-            // while they differ from the saved ones it carries
-            // a star instead of posing as the standing
-            // configuration.
-            val dnsStaged =
-                stagedRoutingEnabled !=
-                    Engine.routingEnabled(this@MainActivity) ||
-                    stagedManualBypass !=
-                    Engine.manualBypass(this@MainActivity) ||
-                    stagedManualDnsMode !=
-                    Engine.manualDnsMode(this@MainActivity) ||
-                    stagedManualDnsCustom !=
-                    Engine.manualDnsCustom(this@MainActivity) ||
-                    stagedDomesticDnsMode !=
-                    Engine.domesticDnsMode(this@MainActivity) ||
-                    stagedDomesticDnsCustom !=
-                    Engine.domesticDnsCustom(this@MainActivity)
-            // Label and value pairs ride RLI isolates:
-            // the separator dot can never jump between a
-            // Persian label and its Latin provider name.
-            val statusText = L10n.isolateRtl(
-                L10n.t("Remote") + ": " +
-                    dnsChoiceLabel(stagedManualDnsMode, remoteDnsChoices),
-            ) + " · " + L10n.isolateRtl(
-                L10n.t("Domestic") + ": " +
-                    dnsChoiceLabel(stagedDomesticDnsMode, domesticDnsChoices),
-            ) + " · " +
-                L10n.t(if (fakeDnsOn) "FakeDNS on" else "FakeDNS off") +
-                if (dnsStaged) " *" else ""
-            val warnings = StringBuilder(statusText)
-            dnsStatusLine.text = warnings.toString()
-            dnsStatusLine.contentDescription = warnings.toString()
-        }
-        dnsStatusRefresh = { refreshDnsStatus() }
-        fun dnsManualBox(
-            initial: String,
-            forRemote: Boolean,
-            onChange: (String) -> Unit,
-        ): Pair<LinearLayout, () -> Unit> {
-            val box = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                visibility = View.GONE
-            }
-            box.addView(TextView(this).apply {
-                text = L10n.t("Manual DNS servers")
-                textSize = DesignTokens.Type.Body
-                setTextColor(palette.onSurface)
-                setPadding(0, dp(DesignTokens.Space.S1), 0, dp(4))
-            })
-            val validation = validationLine()
-            var value = initial
-            fun refreshValidation() {
-                // Judged on the road it will ride: remote
-                // forRemote, domestic direct, exactly as
-                // the serving parse reads each list.
-                val parsed = ManualRouting.parseDns(
-                    value, forRemote = forRemote,
-                )
-                validation.text = validationText(
-                    parsed.servers.size,
-                    parsed.invalid.map { it.line },
-                    "Enter at least one DNS server",
-                )
-                validation.setTextColor(
-                    if (parsed.invalid.isEmpty() && parsed.servers.isNotEmpty()) {
-                        palette.onSurfaceVariant
-                    } else {
-                        palette.error
-                    },
-                )
-            }
-            var validationRun: Runnable? = null
-            val field = manualField(
-                initial,
-                "https://dns.example.com/dns-query\n1.1.1.1\ntcp://9.9.9.9",
-                "Manual DNS servers",
-            ) { text ->
-                value = text
-                onChange(text)
-                validationRun?.let { validation.removeCallbacks(it) }
-                val run = Runnable { refreshValidation() }
-                validationRun = run
-                validation.postDelayed(run, 250)
-            }
-            box.addView(
-                field,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-            box.addView(validation)
-            box.addView(manualNote(
-                "Your entries stay on this phone and are not written to the shared log.",
-            ).apply { setPadding(0, dp(DesignTokens.Space.S1), 0, 0) })
-            refreshValidation()
-            return box to { refreshValidation() }
-        }
-        var dnsTestInvalidate: () -> Unit = {}
-        val (remoteManualBox, _) = dnsManualBox(
-            stagedManualDnsCustom, forRemote = true,
-        ) { text ->
-            stagedManualDnsCustom = text
-            dnsTestInvalidate()
-        }
-        val (domesticManualBox, _) = dnsManualBox(
-            stagedDomesticDnsCustom, forRemote = false,
-        ) { text ->
-            stagedDomesticDnsCustom = text
-            dnsTestInvalidate()
-        }
-        fun syncDnsManualBoxes(animate: Boolean) {
-            val remoteManual = stagedManualDnsMode == "custom"
-            val domesticManual = stagedDomesticDnsMode == "custom"
-            if (animate) {
-                // Only the box that changed animates; the
-                // other must not flash on every pick.
-                // No haptic here: the pick tap already
-                // buzzed once in setHapticClickListener, and
-                // two buzzes for one tap read as a fault.
-                if ((remoteManualBox.visibility == View.VISIBLE) != remoteManual) {
-                    animateSubmenuBody(remoteManualBox, remoteManual)
-                }
-                if ((domesticManualBox.visibility == View.VISIBLE) != domesticManual) {
-                    animateSubmenuBody(domesticManualBox, domesticManual)
-                }
-            } else {
-                remoteManualBox.visibility = if (remoteManual) View.VISIBLE else View.GONE
-                domesticManualBox.visibility = if (domesticManual) View.VISIBLE else View.GONE
-            }
-            refreshDnsStatus()
-        }
-        val (remoteDropdown, _) = dnsDropdown(
-            "Remote DNS", remoteDnsChoices,
-            { stagedManualDnsMode },
-        ) { picked ->
-            stagedManualDnsMode = picked
-            dnsTestInvalidate()
-            syncDnsManualBoxes(animate = true)
-        }
-        routingBody.addView(remoteDropdown)
-        routingBody.addView(remoteManualBox)
-        val (domesticDropdown, _) = dnsDropdown(
-            "Domestic DNS", domesticDnsChoices,
-            { stagedDomesticDnsMode },
-        ) { picked ->
-            stagedDomesticDnsMode = picked
-            dnsTestInvalidate()
-            syncDnsManualBoxes(animate = true)
-        }
-        routingBody.addView(domesticDropdown)
-        routingBody.addView(domesticManualBox)
-        routingBody.addView(manualNote(
-            "Radar Game addresses only answer on Iranian " +
-                "networks that route them. Electro and Shecan " +
-                "answer direct names inside Iran.",
-        ))
-        routingBody.addView(dnsStatusLine)
-        val dnsTestLine = validationLine()
-        val dnsTestButton = TextView(this).apply {
-            text = L10n.t("Test DNS")
-            textSize = DesignTokens.Type.Body
-            setTextColor(palette.primary)
-            gravity = Gravity.CENTER
-            minimumHeight = dp(DesignTokens.Component.MinTouchDp)
-            setPadding(dp(DesignTokens.Space.S2), dp(10), dp(DesignTokens.Space.S2), dp(10))
-            background = rounded(
-                palette.surfaceContainerHigh, DesignTokens.Radius.Chip,
-                palette.outlineVariant,
-            )
-            contentDescription = L10n.t("Test DNS")
-        }
-        addPressScale(dnsTestButton)
-        var dnsTestRunning = false
-        var dnsTestGen = 0
-        dnsTestInvalidate = {
-            // A staged change mid-test voids the run: its
-            // result would paint servers no longer chosen,
-            // over a button still disabled by the old run.
-            if (dnsTestRunning) {
-                dnsTestGen++
-                dnsTestRunning = false
-                dnsTestButton.isEnabled = true
-                dnsTestLine.text = ""
-            }
-        }
-        dnsTestButton.setHapticClickListener {
-            if (dnsTestRunning) return@setHapticClickListener
-            // The remote leg rides the serving core, so it
-            // only runs connected: testing it direct beside a
-            // dead tunnel would leak the query and prove the
-            // wrong road. Domestic always tests direct.
-            val connected = Engine.phase == Engine.Phase.CONNECTED
-            val remoteServers = ManualRouting.dnsPresetServers(
-                stagedManualDnsMode, stagedManualDnsCustom,
-            )
-            val domesticServers = ManualRouting.domesticDnsServers(
-                stagedDomesticDnsMode, stagedDomesticDnsCustom,
-            )
-            dnsTestRunning = true
-            val testGen = ++dnsTestGen
-            dnsTestButton.isEnabled = false
-            dnsTestLine.text = L10n.t("Testing DNS...")
-            Thread {
-                fun leg(servers: List<String>, test: (String) -> DnsTest.Result): String {
-                    var best: Long? = null
-                    var unsupported = 0
-                    for (server in servers) {
-                        val result = test(server)
-                        if (result.unsupported) unsupported++
-                        if (result.ok && (best == null || result.latencyMs < best!!)) {
-                            best = result.latencyMs
-                        }
-                    }
-                    return when {
-                        best != null -> L10n.t("works") + ", " +
-                            L10n.isolate(
-                                L10n.counter(best!!.toString()) + " ms",
-                            )
-                        servers.isNotEmpty() &&
-                            unsupported == servers.size ->
-                            L10n.t("cannot test this kind here")
-                        else -> L10n.t("no answer")
-                    }
-                }
-                // Legs in parallel, capped server lists, so
-                // one dead road does not serialize the other
-                // behind its timeouts.
-                var remoteText = L10n.t("connect first")
-                var domesticText = ""
-                val remoteThread = Thread {
-                    if (connected) {
-                        remoteText = leg(remoteServers.take(4)) { DnsTest.testRemote(it) }
-                    }
-                }.apply { isDaemon = true; start() }
-                val domesticThread = Thread {
-                    domesticText = leg(domesticServers.take(4)) { server ->
-                        if (server == "localhost") SystemDnsTest.test()
-                        else DnsTest.testDomestic(server)
-                    }
-                }.apply { isDaemon = true; start() }
-                remoteThread.join()
-                domesticThread.join()
-                runOnUiThread {
-                    if (testGen != dnsTestGen || !alive() ||
-                        !dnsTestButton.isAttachedToWindow
-                    ) return@runOnUiThread
-                    dnsTestRunning = false
-                    dnsTestButton.isEnabled = true
-                    dnsTestLine.text = L10n.isolateRtl(
-                        L10n.t("Remote") + ": " + remoteText,
-                    ) + " · " + L10n.isolateRtl(
-                        L10n.t("Domestic") + ": " + domesticText,
-                    )
-                }
-            }.start()
-        }
-        routingBody.addView(
-            dnsTestButton,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(DesignTokens.Space.S1) },
-        )
-        routingBody.addView(dnsTestLine)
-        syncDnsManualBoxes(animate = false)
-
 
         // Location body, simplified (user order): one GPS
         // spoof switch, the point follows the proven exit
@@ -11366,10 +11283,6 @@ class MainActivity : Activity() {
                 accent = stagedAccent,
                 geoSource = stagedGeoSource,
                 manualBypass = stagedManualBypass,
-                manualDnsMode = stagedManualDnsMode,
-                manualDnsCustom = stagedManualDnsCustom,
-                domesticDnsMode = stagedDomesticDnsMode,
-                domesticDnsCustom = stagedDomesticDnsCustom,
                 perAppEnabled = stagedPerAppEnabled,
                 perAppBypass = stagedPerAppBypass,
                 perAppSet = stagedPerAppSet.toSet(),
@@ -11463,10 +11376,11 @@ class MainActivity : Activity() {
         }
 
     // ---------------------------------------------------------- country, saved exits, subscriptions
-    // One sheet, three pools: Automatic, a chosen country, or
-    // Saved. Selection is staged in the preserved country state
-    // across rotation; applying it is Engine's next search,
-    // never a direct dial from this screen.
+    // One sheet: WARP only first, then Saved, Subscriptions,
+    // Automatic and a chosen country. Selection is staged in
+    // the preserved country state across rotation; applying
+    // it is Engine's next search, never a direct dial from
+    // this screen.
     private fun showCountryDialog() {
         if (countrySheetOpen) return
         countrySheetOpen = true
@@ -11483,6 +11397,8 @@ class MainActivity : Activity() {
         sheet.addView(TextView(this).apply {
             text = L10n.t("Exit country")
             gravity = Gravity.START
+            textDirection = appTextDirection()
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             textSize = DesignTokens.Type.SheetTitle
             typeface = displayBold
             setTextColor(palette.onSurface)
@@ -11490,11 +11406,14 @@ class MainActivity : Activity() {
         sheet.addView(TextView(this).apply {
             text = L10n.t("Exits are tried in random order. The first that answers serves.")
             gravity = Gravity.START
+            textDirection = appTextDirection()
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             textSize = DesignTokens.Type.Detail
             setTextColor(palette.onSurfaceVariant)
             setPadding(0, dp(DesignTokens.Space.S1 / 2), 0, dp(DesignTokens.Space.S1))
         })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        list.addView(warpOnlyEntry(session))
         list.addView(savedExitsEntry(session))
         list.addView(subscriptionsEntry(session))
         list.addView(countryRow(session, null, "🌐 Automatic", "Any country. Random order, first that answers serves."))
@@ -11509,7 +11428,12 @@ class MainActivity : Activity() {
         for ((country, count) in countries) {
             list.addView(
                 countryRow(
-                    session, country.code, "${country.flag}  ${country.name}",
+                    session, country.code,
+                    countryFlagLabel(
+                        DesignTokens.Type.Body *
+                            resources.displayMetrics.scaledDensity,
+                        country.code, country.name, "  ",
+                    ),
                     if (count > 0) "$count configs in list" else null,
                 ),
             )
@@ -11545,6 +11469,7 @@ class MainActivity : Activity() {
                 lastItemIndex = firstVisibleItemIndex
             }
         }
+        session.registerEndPaddedScroll(scroll)
         sheet.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         registerOverlay(OverlayKind.COUNTRY) {
             preservedCountry = (preservedCountry
@@ -11643,7 +11568,7 @@ class MainActivity : Activity() {
         open: Boolean,
     ) {
         // Settled no-op: re-asking for the standing state
-        // must not flash height or alpha (DNS boxes).
+        // must not flash height or alpha.
         if (submenuOpen[body] == open && !submenuAnimators.containsKey(body)) {
             if (open && body.visibility == View.VISIBLE &&
                 body.layoutParams.height == LinearLayout.LayoutParams.WRAP_CONTENT
@@ -11859,6 +11784,176 @@ class MainActivity : Activity() {
     }
 
     /**
+     * WARP only, first in the sheet, above Saved exits: the
+     * Saved header shape copied, select area and chevron
+     * apart. Tapping the header's select area chooses WARP
+     * only and dismisses; the chevron opens the explanation
+     * and the preferred protocol rows. A protocol row sets
+     * the preference first, then selects WARP only and
+     * dismisses, so a live switch in Engine reads the new
+     * preference, never the one it replaces.
+     */
+    private fun warpOnlyEntry(session: SheetSession): View {
+        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPaddingRelative(dp(DesignTokens.Space.S2), 0, 0, dp(DesignTokens.Space.S1))
+        }
+        body.addView(TextView(this).apply {
+            text = L10n.t(
+                "Traffic leaves through WARP alone, with no chained exit config. " +
+                    "WARP replaces your IP with a Cloudflare IP that represents " +
+                    "your approximate location, so the exit country cannot be chosen. " +
+                    "Your preferred protocol is tried first, and the others follow " +
+                    "if it cannot carry the traffic.",
+            )
+            gravity = Gravity.START
+            textDirection = appTextDirection()
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            textSize = DesignTokens.Type.Detail
+            setTextColor(palette.onSurfaceVariant)
+            setLineSpacing(0f, 1.2f)
+            setPadding(dp(DesignTokens.Space.S1), dp(8), dp(DesignTokens.Space.S1), dp(8))
+        })
+        body.addView(TextView(this).apply {
+            text = L10n.t("Preferred protocol")
+            gravity = Gravity.START
+            textDirection = appTextDirection()
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            textSize = DesignTokens.Type.Small
+            typeface = displayBold
+            setTextColor(palette.onSurfaceVariant)
+            setPadding(dp(DesignTokens.Space.S1), dp(8), dp(DesignTokens.Space.S1), 0)
+        })
+        val preferred = Engine.warpProtocol(this)
+        val protocols = listOf(
+            Engine.WarpProtocol.AUTOMATIC to "Automatic",
+            Engine.WarpProtocol.MASQUE_H2 to "MASQUE h2",
+            Engine.WarpProtocol.MASQUE_H3 to "MASQUE h3",
+            Engine.WarpProtocol.WIREGUARD to "WireGuard",
+        )
+        for ((protocol, label) in protocols) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(DesignTokens.Component.MinTouchDp)
+                setPadding(dp(DesignTokens.Space.S1), dp(8), dp(DesignTokens.Space.S1), dp(8))
+                val states = StateListDrawable()
+                states.addState(intArrayOf(android.R.attr.state_pressed), rounded(palette.surfaceContainerHigh, DesignTokens.Radius.Chip))
+                states.addState(intArrayOf(), rounded(Color.TRANSPARENT, DesignTokens.Radius.Chip))
+                background = states
+                contentDescription = ((label as? String)?.let { L10n.t(it) }
+                ?: label.toString()) +
+                    if (preferred == protocol) L10n.t(", selected") else ""
+                setHapticClickListener {
+                    Engine.setWarpProtocol(this@MainActivity, protocol)
+                    Engine.setCountry(this@MainActivity, Engine.WARP_CODE)
+                    session.dismiss()
+                    refresh()
+                }
+            }
+            addPressScale(row)
+            row.addView(selectedCheckSlot(preferred == protocol))
+            // The founded selector label, never a hand
+            // rolled one: MASQUE h2, MASQUE h3 and
+            // WireGuard are Latin in every language, and a
+            // weighted label with default direction aligns
+            // by its first strong character, so in Persian
+            // they hugged the left edge while Automatic
+            // stood at the right (device screenshot
+            // 2026-12-28). selectorLabel pins app text
+            // direction and view-start alignment, so every
+            // protocol stands at the logical start beside
+            // its check, right in Persian, left elsewhere.
+            row.addView(
+                selectorLabel(L10n.t(label)),
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+            )
+            body.addView(row)
+        }
+        val chevron = ImageView(this).apply {
+            setImageResource(R.drawable.ic_chevron)
+            setColorFilter(palette.onSurfaceVariant)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = rounded(palette.surfaceContainerHigh, DesignTokens.Radius.Full)
+            contentDescription = L10n.t("Show WARP only options")
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(DesignTokens.Component.MinTouchDp)
+            setPadding(dp(DesignTokens.Space.S1), dp(12), dp(DesignTokens.Space.S1), dp(12))
+            val states = StateListDrawable()
+            states.addState(intArrayOf(android.R.attr.state_pressed), rounded(palette.surfaceContainerHigh, DesignTokens.Radius.Chip))
+            states.addState(intArrayOf(), rounded(Color.TRANSPARENT, DesignTokens.Radius.Chip))
+            background = states
+        }
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(TextView(this).apply {
+            text = L10n.t("WARP only")
+            gravity = Gravity.START
+            textDirection = appTextDirection()
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            textSize = DesignTokens.Type.Body
+            typeface = displayBold
+            setTextColor(palette.onSurface)
+        })
+        texts.addView(TextView(this).apply {
+            text = L10n.t("No exit config. Straight through WARP.")
+            gravity = Gravity.START
+            textDirection = appTextDirection()
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            textSize = DesignTokens.Type.Small
+            setTextColor(palette.onSurfaceVariant)
+        })
+        texts.setHapticClickListener {
+            Engine.setCountry(this@MainActivity, Engine.WARP_CODE)
+            session.dismiss()
+            refresh()
+        }
+        header.addView(
+            selectedCheckSlot(Engine.selectedCountryCode == Engine.WARP_CODE),
+        )
+        header.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        chevron.setHapticClickListener {
+            val opening = submenuOpen[body] != true &&
+                body.visibility != View.VISIBLE || submenuOpen[body] == false
+            animateSubmenuBody(body, opening)
+            preservedCountry = preservedCountry?.copy(warpExpanded = opening)
+            chevron.contentDescription = L10n.t(
+                if (opening) "Hide WARP only options" else "Show WARP only options"
+            )
+            chevron.animate().rotation(if (opening) 180f else 0f)
+                        .setDuration(
+                            // Proportional to the turn left,
+                            // in sync with the body reveal.
+                            ((if (opening) {
+                                DesignTokens.Motion.ExpandMs
+                            } else {
+                                DesignTokens.Motion.CollapseMs
+                            }) * kotlin.math.abs(
+                                (if (opening) 180f else 0f) -
+                                    chevron.rotation,
+                            ) / 180f).toLong().coerceAtLeast(80L),
+                        )
+                .setInterpolator(
+                    if (opening) DesignTokens.Motion.emphasized()
+                    else DesignTokens.Motion.emphasizedAccelerate(),
+                ).start()
+        }
+        header.addView(chevron, LinearLayout.LayoutParams(dp(DesignTokens.Component.MinTouchDp), dp(DesignTokens.Component.MinTouchDp)))
+        container.addView(header)
+        container.addView(body)
+        if (preservedCountry?.warpExpanded == true) {
+            body.visibility = View.VISIBLE
+            chevron.rotation = 180f
+            chevron.contentDescription = L10n.t("Hide WARP only options")
+        }
+        return container
+    }
+
+    /**
      * Saved exits, above Automatic: an openable entry listing every
      * starred exit with an X to remove it. Tapping the header's
      * select area chooses Saved exits, so the pool becomes exactly
@@ -11867,6 +11962,8 @@ class MainActivity : Activity() {
     private fun savedExitsEntry(session: SheetSession): View {
         var lastRemovedSaved: SavedExits.Saved? =
             preservedCountry?.lastRemovedSaved
+        var lastRemovedWasExactSaved =
+            preservedCountry?.lastRemovedWasExactSaved == true
         val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -11889,9 +11986,20 @@ class MainActivity : Activity() {
                         if (!SavedExits.isStarred(this@MainActivity, removed.raw)) {
                             SavedExits.toggleStar(this@MainActivity, removed)
                         }
+                        if (lastRemovedWasExactSaved &&
+                            SavedExits.isStarred(
+                                this@MainActivity, removed.raw,
+                            )
+                        ) {
+                            Engine.pickSavedExact(
+                                this@MainActivity, removed.raw,
+                            )
+                        }
                         lastRemovedSaved = null
+                        lastRemovedWasExactSaved = false
                         preservedCountry = preservedCountry?.copy(
                             lastRemovedSaved = null,
+                            lastRemovedWasExactSaved = false,
                         )
                         Engine.onFavoritesChanged()
                         renderBody()
@@ -11919,10 +12027,12 @@ class MainActivity : Activity() {
                     states.addState(intArrayOf(), rounded(Color.TRANSPARENT, DesignTokens.Radius.Chip))
                     background = states
                     contentDescription = L10n.t("Use this saved exit")
-                    // Exact pick: this starred config, checked
-                    // and proven live, or remembered for next
-                    // connect when off. Header still selects
-                    // the whole saved pool. X keeps removal.
+                    // Exact pick: this starred config is
+                    // the standing selection, checked and
+                    // proven live or at every next connect,
+                    // across disconnect and process restart.
+                    // Header still selects the whole saved
+                    // pool. X keeps removal.
                     setHapticClickListener {
                         Engine.pickSavedExact(this@MainActivity, entry.raw)
                         session.dismiss()
@@ -11930,16 +12040,32 @@ class MainActivity : Activity() {
                     }
                 }
                 addPressScale(row)
-                val flag = Countries.flagOf(entry.country)
                 val countryName = if (entry.country.isNotEmpty()) Countries.nameOf(entry.country) else ""
                 row.addView(
-                    selectedCheckSlot(SavedExits.exactPick(this) == entry.raw),
+                    selectedCheckSlot(
+                        Engine.selectedCountryCode ==
+                            Engine.SAVED_CODE &&
+                            SavedExits.exactPick(this) == entry.raw
+                    ),
                 )
                 row.addView(
                     TextView(this).apply {
-                        text = listOf(flag, countryName, entry.exitIp)
-                            .filter { it.isNotEmpty() }.joinToString("  ")
                         textSize = DesignTokens.Type.Body
+                        // Logical start in every script: an
+                        // IP-only label is Latin digits and
+                        // must not hug the trailing edge in
+                        // Persian (same family as the WARP
+                        // protocol rows, 2026-12-28).
+                        gravity = Gravity.START
+                        textDirection = appTextDirection()
+                        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                        text = isolateFlagLabel(countryFlagLabel(
+                            this, entry.country,
+                            listOf(countryName, entry.exitIp)
+                                .filter { it.isNotEmpty() }
+                                .joinToString("  "),
+                            "  ",
+                        ))
                         setTextColor(palette.onSurface)
                     },
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
@@ -11953,20 +12079,43 @@ class MainActivity : Activity() {
                     setTextColor(palette.onSurfaceVariant)
                     contentDescription = L10n.t("Remove from saved exits")
                     setHapticClickListener {
+                        val wasExactSavedSelection =
+                            Engine.selectedCountryCode ==
+                                Engine.SAVED_CODE &&
+                                SavedExits.exactPick(
+                                    this@MainActivity,
+                                ) == entry.raw
                         lastRemovedSaved = entry
+                        lastRemovedWasExactSaved =
+                            wasExactSavedSelection
                         preservedCountry = preservedCountry?.copy(
                             lastRemovedSaved = entry,
+                            lastRemovedWasExactSaved =
+                                wasExactSavedSelection,
                         )
                         val wasPool =
                             Engine.selectedCountryCode == Engine.SAVED_CODE
                         SavedExits.remove(this@MainActivity, entry.raw)
-                        // Founded safe fallback, kept and named:
-                        // removing the last saved exit while Saved
-                        // is selected falls back to Automatic
-                        // instead of pointing at an empty pool.
-                        if (wasPool &&
+                        if (wasExactSavedSelection) {
+                            // The chosen config is gone: clear
+                            // to Automatic for the next
+                            // connection, never silently revert
+                            // to the whole Saved pool and pick
+                            // another saved exit at random.
+                            // Undo above restores star and
+                            // exact selection together.
+                            Engine.clearSavedExactSelectionToAutomatic(
+                                this@MainActivity,
+                                "exact saved exit removed",
+                            )
+                        } else if (wasPool &&
                             SavedExits.all(this@MainActivity).isEmpty()
                         ) {
+                            // Founded safe fallback, kept and
+                            // named: removing the last saved
+                            // exit while the Saved pool is
+                            // selected falls back to Automatic
+                            // instead of an empty pool.
                             Engine.setCountry(this@MainActivity, null)
                         }
                         Engine.onFavoritesChanged()
@@ -11997,12 +12146,18 @@ class MainActivity : Activity() {
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(TextView(this).apply {
             text = L10n.t("⭐ Saved exits")
+            gravity = Gravity.START
+            textDirection = appTextDirection()
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             textSize = DesignTokens.Type.Body
             typeface = displayBold
             setTextColor(palette.onSurface)
         })
         texts.addView(TextView(this).apply {
             text = L10n.t("Starred exits only, checked first")
+            gravity = Gravity.START
+            textDirection = appTextDirection()
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             textSize = DesignTokens.Type.Small
             setTextColor(palette.onSurfaceVariant)
         })
@@ -12012,7 +12167,14 @@ class MainActivity : Activity() {
             refresh()
         }
         header.addView(
-            selectedCheckSlot(Engine.selectedCountryCode == Engine.SAVED_CODE),
+            // Pool check only: an exact saved row carries
+            // its own check, the header never claims the
+            // whole pool was chosen beside it. Same shape
+            // as the whole-subscription row.
+            selectedCheckSlot(
+                Engine.selectedCountryCode == Engine.SAVED_CODE &&
+                    SavedExits.exactPick(this) == null
+            ),
         )
         header.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         chevron.setHapticClickListener {
@@ -12087,6 +12249,37 @@ class MainActivity : Activity() {
         subLabelCode = code
         subLabelName = name
         return name
+    }
+
+    /**
+     * Country-card label for the Saved selection: the pool
+     * alone reads Saved exits; a standing exact row names
+     * that one config beside it, so reopening the app shows
+     * the exact choice, not merely the pool. Dynamic country,
+     * IP ride an isolate, logical start alignment
+     * is the card's own, and no new string is introduced.
+     */
+    private fun savedSelectionLabel(): String {
+        val exact = SavedExits.exactPick(this)
+            ?: return L10n.t("Saved exits")
+        val entry = SavedExits.all(this)
+            .firstOrNull { it.raw == exact }
+            ?: return L10n.t("Saved exits")
+        val detail = listOf(
+            if (entry.country.isNotEmpty()) {
+                Countries.nameOf(entry.country)
+            } else {
+                ""
+            },
+            entry.exitIp,
+        ).filter { it.isNotEmpty() }
+            .joinToString("  ")
+        return if (detail.isEmpty()) {
+            L10n.t("Saved exits")
+        } else {
+            L10n.t("Saved exits") + " \u00b7 " +
+                L10n.isolate(detail)
+        }
     }
 
     private fun toast(text: String) {
@@ -12304,14 +12497,24 @@ class MainActivity : Activity() {
                     addPressScale(row)
                     val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                     texts.addView(TextView(this).apply {
-                        text = entry.name
                         textSize = DesignTokens.Type.Body
+                        // External names are usually Latin:
+                        // pin logical start so they stand
+                        // beside the check in Persian too,
+                        // never at the trailing edge.
+                        gravity = Gravity.START
+                        textDirection = appTextDirection()
+                        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                        text = isolateFlagLabel(iranFlagSpanned(this, entry.name))
                         setTextColor(palette.onSurface)
                         fitText(DesignTokens.Type.Body, lines = 2)
                     })
                     if (entry.detail.isNotEmpty()) {
                         texts.addView(TextView(this).apply {
                             text = entry.detail
+                            gravity = Gravity.START
+                            textDirection = appTextDirection()
+                            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                             textSize = DesignTokens.Type.Small
                             setTextColor(palette.onSurfaceVariant)
                             fitText(DesignTokens.Type.Small)
@@ -12388,7 +12591,10 @@ class MainActivity : Activity() {
                 addPressScale(headerRow)
                 val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 texts.addView(TextView(this).apply {
-                    text = entry.name
+                    gravity = Gravity.START
+                    textDirection = appTextDirection()
+                    textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                    text = isolateFlagLabel(iranFlagSpanned(this, entry.name))
                     textSize = DesignTokens.Type.Body
                     typeface = displayBold
                     setTextColor(palette.onSurface)
@@ -12409,6 +12615,9 @@ class MainActivity : Activity() {
                 ).filter { it.isNotEmpty() }.joinToString(" \u00b7 ")
                 texts.addView(TextView(this).apply {
                     text = detail
+                    gravity = Gravity.START
+                    textDirection = appTextDirection()
+                    textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                     textSize = DesignTokens.Type.Small
                     setTextColor(palette.onSurfaceVariant)
                     fitText(DesignTokens.Type.Small)
@@ -12688,6 +12897,9 @@ class MainActivity : Activity() {
                     wholeRow.addView(
                         TextView(this).apply {
                             text = L10n.t("Use whole subscription")
+                            gravity = Gravity.START
+                            textDirection = appTextDirection()
+                            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                             textSize = DesignTokens.Type.Body
                             typeface = displayBold
                             setTextColor(palette.primary)
@@ -12750,13 +12962,19 @@ class MainActivity : Activity() {
                             orientation = LinearLayout.VERTICAL
                         }
                         configTexts.addView(TextView(this).apply {
-                            text = config.name
+                            gravity = Gravity.START
+                            textDirection = appTextDirection()
+                            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                            text = isolateFlagLabel(iranFlagSpanned(this, config.name))
                             textSize = DesignTokens.Type.Body
                             setTextColor(palette.onSurface)
                             fitText(DesignTokens.Type.Body, lines = 2)
                         })
                         configTexts.addView(TextView(this).apply {
                             text = config.detail
+                            gravity = Gravity.START
+                            textDirection = appTextDirection()
+                            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                             textSize = DesignTokens.Type.Small
                             setTextColor(palette.onSurfaceVariant)
                             fitText(DesignTokens.Type.Small)
@@ -12878,12 +13096,18 @@ class MainActivity : Activity() {
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(TextView(this).apply {
             text = L10n.t("📚 Subscriptions")
+            gravity = Gravity.START
+            textDirection = appTextDirection()
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             textSize = DesignTokens.Type.Body
             typeface = displayBold
             setTextColor(palette.onSurface)
         })
         texts.addView(TextView(this).apply {
             text = L10n.t("Your links and single configs, checked first")
+            gravity = Gravity.START
+            textDirection = appTextDirection()
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             textSize = DesignTokens.Type.Small
             setTextColor(palette.onSurfaceVariant)
         })
@@ -13019,6 +13243,13 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 minimumHeight = dp(DesignTokens.Component.MinTouchDp)
+                minimumWidth = 0
+                // Real horizontal padding inside the pill: without
+                // it the glyph sat on the pill edge and the label
+                // filled the rest, so the three pills read as
+                // overlapping slabs instead of centered buttons
+                // (device screenshot 2026-12-28).
+                setPadding(dp(DesignTokens.Space.S2), 0, dp(DesignTokens.Space.S2), 0)
                 val states = StateListDrawable()
                 if (filled) {
                     states.addState(intArrayOf(android.R.attr.state_pressed), rounded(palette.primaryPressed, DesignTokens.Radius.Full))
@@ -13047,7 +13278,14 @@ class MainActivity : Activity() {
                     typeface = displaySemiBold
                     setTextColor(tint)
                 },
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+                // Wrap, never weight: a weighted label inside a
+                // weighted button makes the button claim room
+                // beyond its third of the row. Glyph plus label
+                // center as one group inside the pill.
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ),
             )
             return button
         }
@@ -13133,7 +13371,21 @@ class MainActivity : Activity() {
             },
         )
         buttons.addView(add, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        sheet.addView(buttons)
+        session.registerEndPaddedFooter(buttons)
+        // MATCH_PARENT, like every other button row in the app
+        // (announcement, update, VPN settings, speed tiles all
+        // pin their row full width). Added bare, the row wrapped
+        // its content, and three weighted children inside a
+        // wrap-content row measured wider than the sheet inner
+        // width and drew over each other (device screenshot
+        // 2026-12-28: Paste, Scan and Add overlapping).
+        sheet.addView(
+            buttons,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
         session.show()
     }
 
@@ -13204,7 +13456,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun countryRow(session: SheetSession, code: String?, label: String, sub: String?): View {
+    private fun countryRow(session: SheetSession, code: String?, label: CharSequence, sub: String?): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -13214,7 +13466,12 @@ class MainActivity : Activity() {
             states.addState(intArrayOf(android.R.attr.state_pressed), rounded(palette.surfaceContainerHigh, DesignTokens.Radius.Chip))
             states.addState(intArrayOf(), rounded(Color.TRANSPARENT, DesignTokens.Radius.Chip))
             background = states
-            contentDescription = L10n.t(label) +
+            // A spanned label (Iran's lion-and-sun image) is
+            // not a String for L10n.t, and its object
+            // replacement placeholder must never be read
+            // aloud: the description carries the plain name.
+            contentDescription = ((label as? String)?.let { L10n.t(it) }
+                ?: label.toString().replace("\uFFFC", "").trim()) +
                 if (Engine.selectedCountryCode == code) L10n.t(", selected") else ""
             setHapticClickListener {
                 Engine.setCountry(this@MainActivity, code)
@@ -13228,8 +13485,10 @@ class MainActivity : Activity() {
             // Flag first in the string, name after it: under
             // the RTL paragraph the flag stands at the right
             // and the name reads right-aligned beside it.
-            text = L10n.t(label)
+            text = (label as? String)?.let { L10n.t(it) } ?: label
             gravity = Gravity.START
+            textDirection = appTextDirection()
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             textSize = DesignTokens.Type.Body
             setTextColor(palette.onSurface)
         })
@@ -13237,6 +13496,8 @@ class MainActivity : Activity() {
             texts.addView(TextView(this).apply {
                 text = L10n.t(sub)
                 gravity = Gravity.START
+                textDirection = appTextDirection()
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                 textSize = DesignTokens.Type.Small
                 setTextColor(palette.onSurfaceVariant)
             })
@@ -13271,6 +13532,33 @@ class MainActivity : Activity() {
         val session = SheetSession(DesignTokens.Component.SheetDefaultFraction, DesignTokens.Component.SheetFullscreenFraction)
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(sheetTitle("Session steps"))
+        // The live actual entry is the first rectangle in
+        // the same list as the steps, never a subtitle
+        // under the title: protocol, IP and port as Engine
+        // reports them, hidden while no entry stands.
+        // updateOpenHistorySheet keeps it current on the
+        // refresh cadence. The steps keep their own nested
+        // list below it, so the window and auto-scroll
+        // logic counts step rows only.
+        val entryText = TextView(this).apply {
+            gravity = Gravity.START
+            // App direction and view-start alignment:
+            // in Persian the rectangle reads right to
+            // left like every step row, icon at the
+            // logical start and the Latin protocol, IP
+            // and port right-aligned as one LRI isolate
+            // that never reverses internally (device
+            // screenshot 2026-12-28). Other languages
+            // keep the left-aligned reading.
+            textDirection = appTextDirection()
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            textSize = DesignTokens.Type.Detail
+            typeface = displaySemiBold
+            setTextColor(palette.onSurface)
+            setLineSpacing(0f, 1.2f)
+            setPaddingRelative(dp(DesignTokens.Space.S1), 0, 0, 0)
+        }
+        val entryRow = buildHistoryEntryRow(entryText)
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // Bottom reserve for the last row: the sheet's own bottom
@@ -13281,9 +13569,17 @@ class MainActivity : Activity() {
             // and the last row ends fully in view.
             setPadding(0, 0, 0, dp(DesignTokens.Space.S1))
         }
-        content.addView(list)
+        val listed = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(entryRow)
+            addView(list)
+        }
+        content.addView(listed)
         historySession = session
         historyList = list
+        historyEntryRow = entryRow
+        historyEntryText = entryText
+        renderHistoryEntryLine(entryRow, entryText)
         historyRendered = emptyList()
         // Registered before show: a failed show fires dismissal
         // bookkeeping at once, and a callback added after it
@@ -13293,6 +13589,8 @@ class MainActivity : Activity() {
             if (historySession === session) {
                 historySession = null
                 historyList = null
+                historyEntryRow = null
+                historyEntryText = null
                 historyScroll = null
                 historyRendered = emptyList()
                 resetHistoryAutoScrollState()
@@ -13648,7 +13946,9 @@ class MainActivity : Activity() {
                     historyAutoScrollSuperseded = false
                     historyAutoScrollTargetY = max
                     historyAutoScrollLastY = scroll.scrollY
-                    scroll.smoothScrollTo(0, max)
+                    (scroll as? SheetScrollView)?.abortSheetFling()
+                    (scroll as? SheetScrollView)?.abortSheetFling()
+                scroll.smoothScrollTo(0, max)
                 } else {
                     // A jump cannot abort a ScrollView
                     // scroller, so a glide still running (its
@@ -13682,12 +13982,108 @@ class MainActivity : Activity() {
      * list stays pinned to the newest entry. Called from refresh(),
      * the same cadence that updates the pill.
      */
+    /**
+     * The actual entry rectangle, first in the Session
+     * steps list and styled as one of its step rows: the
+     * entry icon in its tinted chip, then protocol, IP
+     * and port. It is never a subtitle under the title.
+     * The row follows the app direction exactly like a
+     * step row: icon at the logical start, right in
+     * Persian and left in the other languages. The
+     * Latin line itself rides one LRI isolate, so its
+     * internal order never reverses while the whole
+     * line stands at the logical start.
+     */
+    private fun buildHistoryEntryRow(text: TextView): View {
+        val accent = stepAccent(StepKind.ENTRY)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(pctW(0.028f), pctH(0.009f), pctW(0.028f), pctH(0.009f))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(DesignTokens.Radius.Card).toFloat()
+                setColor(alphaOf(palette.surfaceContainerHigh, if (darkMode) 0.55f else 0.75f))
+                setStroke(dp(1), alphaOf(accent, 0.28f))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { setMargins(0, 0, 0, pctH(0.007f)) }
+            visibility = View.GONE
+        }
+        val chipSize = pctW(0.088f).coerceIn(dp(32), dp(44))
+        val glyphSize = pctW(0.05f).coerceIn(dp(18), dp(26))
+        row.addView(
+            FrameLayout(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(alphaOf(accent, 0.16f))
+                    setStroke(dp(1), alphaOf(accent, 0.45f))
+                }
+                addView(
+                    ImageView(this@MainActivity).apply {
+                        setImageResource(stepIcon(StepKind.ENTRY))
+                        setColorFilter(accent)
+                    },
+                    FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER),
+                )
+            },
+            LinearLayout.LayoutParams(chipSize, chipSize),
+        )
+        row.addView(
+            text,
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        return row
+    }
+
+    /**
+     * Keeps the entry rectangle on the entry carrying
+     * traffic now, straight from Engine, and hides the
+     * whole rectangle while Engine reports none. Returns
+     * whether the rectangle appeared or vanished, so a
+     * pinned reader can be followed to the newest step
+     * after the list height changes.
+     */
+    private fun renderHistoryEntryLine(row: View, text: TextView): Boolean {
+        val line = Engine.entryStatusText()?.takeIf { it.isNotBlank() }
+        val wasVisible = row.visibility == View.VISIBLE
+        if (line == null) {
+            setVisibilityIfChanged(row, View.GONE)
+            return wasVisible
+        }
+        setRawTextIfChanged(text, "${BidiPolicy.LRI}$line${BidiPolicy.PDI}")
+        setVisibilityIfChanged(row, View.VISIBLE)
+        return !wasVisible
+    }
+
     private fun updateOpenHistorySheet() {
         val list = historyList ?: return
         val session = historySession ?: return
         if (session.isDismissed) return
+        // The entry rectangle updates on every pass, steps
+        // or no steps: the entry can change gateway,
+        // protocol or port without a narration step
+        // landing beside it, and a stale rectangle would
+        // name a dead road.
+        val entryRow = historyEntryRow
+        val entryText = historyEntryText
+        val entryToggled = if (entryRow != null && entryText != null) {
+            renderHistoryEntryLine(entryRow, entryText)
+        } else {
+            false
+        }
         val steps = Engine.narrationHistory
-        if (steps == historyRendered) return
+        if (steps == historyRendered) {
+            // The rectangle appearing or vanishing changes
+            // the list height under a pinned reader; follow
+            // the newest step again once it is measured.
+            if (entryToggled && historyPinned && !historyTouching) {
+                requestHistoryFollow()
+            }
+            return
+        }
         val shift = HistoryAutoScroll.windowShift(historyRendered, steps)
         if (shift != null &&
             (historyRendered.isEmpty() ||
@@ -13818,6 +14214,8 @@ class MainActivity : Activity() {
             TextView(this).apply {
                 text = L10n.t(step.text)
                 gravity = Gravity.START
+                textDirection = appTextDirection()
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                 textSize = DesignTokens.Type.Detail
                 if (step.tone == StepTone.GOOD || step.tone == StepTone.BAD) {
                     typeface = displaySemiBold
@@ -13900,7 +14298,7 @@ class MainActivity : Activity() {
             DesignTokens.Component.SheetDefaultFraction,
             DesignTokens.Component.SheetFullscreenFraction,
         )
-        session.sheet.setPadding(pctW(0.04f), 0, pctW(0.04f), pctH(0.02f))
+        session.sheet.setPadding(pctW(0.04f), 0, pctW(0.04f), 0)
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(sheetTitle("Speed Test"))
 
@@ -13921,7 +14319,7 @@ class MainActivity : Activity() {
 
         // Exit node and test server card, Bettbox's top card.
         val exitCard = cleanCard()
-        fun infoRow(label: String, value: String, fullRoom: Boolean = false): TextView {
+        fun infoRow(label: String, value: CharSequence, fullRoom: Boolean = false): TextView {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -13947,7 +14345,7 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { marginEnd = pctW(0.03f) })
             val valueView = TextView(this).apply {
-                text = L10n.t(value)
+                text = (value as? String)?.let { L10n.t(it) } ?: value
                 textSize = DesignTokens.Type.Body
                 typeface = displaySemiBold
                 // Gravity.END is the value column edge in both
@@ -13976,24 +14374,42 @@ class MainActivity : Activity() {
         // its own, config name one unit so its flag stays
         // glued before the Latin name in Persian instead
         // of jumping beside the label (2026-12-25).
-        fun exitIdentity(): String = when {
+        fun exitIdentity(): CharSequence = when {
             Engine.exitCountry.isNotEmpty() && Engine.exitIp.isNotEmpty() ->
-                L10n.isolate(
-                    "${Countries.flagOf(Engine.exitCountry)} " +
-                        L10n.countryName(
-                            Engine.exitCountry,
-                            Countries.nameOf(Engine.exitCountry),
+                SpannableStringBuilder().apply {
+                    append(
+                        isolateFlagLabel(
+                            countryFlagLabel(
+                                DesignTokens.Type.Body *
+                                    resources.displayMetrics.scaledDensity,
+                                Engine.exitCountry,
+                                L10n.countryName(
+                                    Engine.exitCountry,
+                                    Countries.nameOf(Engine.exitCountry),
+                                ),
+                            ),
                         ),
-                ) + " · " + L10n.isolate(Engine.exitIp)
+                    )
+                    append(" · ").append(L10n.isolate(Engine.exitIp))
+                }
             Engine.exitIp.isNotEmpty() -> L10n.isolate(Engine.exitIp)
-            Engine.activeName.isNotEmpty() -> L10n.isolate(Engine.activeName)
+            Engine.activeName.isNotEmpty() ->
+                isolateFlagLabel(iranFlagSpanned(
+                    DesignTokens.Type.Body *
+                        resources.displayMetrics.scaledDensity,
+                    Engine.activeName,
+                ))
             else -> L10n.t("Current exit")
         }
-        fun configIdentity(): String =
+        fun configIdentity(): CharSequence =
             if (Engine.activeName.isEmpty()) {
                 L10n.t("Current exit")
             } else {
-                L10n.isolate(Engine.activeName)
+                isolateFlagLabel(iranFlagSpanned(
+                    DesignTokens.Type.Body *
+                        resources.displayMetrics.scaledDensity,
+                    Engine.activeName,
+                ))
             }
         fun speedExitMismatch(snapshot: SpeedTest.Snapshot): Boolean {
             val nameDiffers = snapshot.exitName.isNotEmpty() &&
@@ -14312,9 +14728,13 @@ class MainActivity : Activity() {
             // follows the serving identity, never a stale snapshot.
             exitView.text = exitIdentity()
             configView.text = configIdentity()
-            val serverParts = ArrayList<String>()
+            val serverParts = ArrayList<CharSequence>()
             if (state.serverCountry.length == 2) {
-                serverParts.add("${Countries.flagOf(state.serverCountry)} ${state.serverCountry}")
+                serverParts.add(
+                    countryFlagLabel(
+                        serverView, state.serverCountry, state.serverCountry,
+                    ),
+                )
             }
             if (state.serverCity.isNotEmpty()) serverParts.add(state.serverCity)
             if (state.serverColo.isNotEmpty()) serverParts.add(state.serverColo)
@@ -14323,8 +14743,12 @@ class MainActivity : Activity() {
             // Each dynamic part is its own bidi unit: the
             // separator dots cannot jump between a Persian
             // city or sponsor and the Latin provider name.
-            serverView.text = serverParts
-                .joinToString(" · ") { L10n.isolate(it) }
+            serverView.text = SpannableStringBuilder().apply {
+                serverParts.forEachIndexed { index, part ->
+                    if (index > 0) append(" · ")
+                    append(isolateFlagLabel(part))
+                }
+            }
             gauge.setState(state)
             // Tiles carry the live phase speed while it runs,
             // Bettbox's tile shape, then the final value. A
@@ -14803,14 +15227,26 @@ class MainActivity : Activity() {
                 })
                 return
             }
-            val exitChip = buildString {
+            val exitChip = SpannableStringBuilder().apply {
                 if (Engine.exitCountry.isNotEmpty()) {
-                    append(Countries.flagOf(Engine.exitCountry)).append(' ')
-                    append(Countries.nameOf(Engine.exitCountry))
+                    append(
+                        countryFlagLabel(
+                            DesignTokens.Type.Detail *
+                                resources.displayMetrics.scaledDensity,
+                            Engine.exitCountry,
+                            Countries.nameOf(Engine.exitCountry),
+                        ),
+                    )
                 }
                 if (Engine.activeName.isNotEmpty()) {
                     if (isNotEmpty()) append(" \u00b7 ")
-                    append(Engine.activeName)
+                    append(
+                        iranFlagSpanned(
+                            DesignTokens.Type.Detail *
+                                resources.displayMetrics.scaledDensity,
+                            Engine.activeName,
+                        ),
+                    )
                 }
             }
             val shownByUid = shown.groupBy { it.uid }
@@ -15261,7 +15697,15 @@ class MainActivity : Activity() {
                                 // config name: one RTL unit,
                                 // never an LTR isolate flipping
                                 // flag, country and name order.
-                                text = L10n.isolateRtl(exitChip)
+                                text = if (L10n.isFa) {
+                                    SpannableStringBuilder().apply {
+                                        append(BidiPolicy.RLI)
+                                        append(exitChip)
+                                        append(BidiPolicy.PDI)
+                                    }
+                                } else {
+                                    exitChip
+                                }
                                 textDirection = appTextDirection()
                                 textSize = DesignTokens.Type.Detail
                                 fitText(DesignTokens.Type.Detail)
@@ -16024,7 +16468,7 @@ class MainActivity : Activity() {
         val sheet = session.sheet
         // Fraction padding, wider cards than the other sheets (user
         // ruling, 2026-12-10): 4% of the width each side.
-        sheet.setPadding(pctW(0.04f), 0, pctW(0.04f), pctH(0.02f))
+        sheet.setPadding(pctW(0.04f), 0, pctW(0.04f), 0)
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         // Live, not a snapshot: the sheet re-renders in place
         // when the serving exit or its score changes under it,
@@ -16289,7 +16733,17 @@ class MainActivity : Activity() {
             overScrollMode = View.OVER_SCROLL_NEVER
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
+            // Same no-band road as the sheets: end padding
+            // inside the scroll, panel bottom padding zero
+            // below, so content never clips above an empty
+            // band at the panel bottom.
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(DesignTokens.Space.S2))
         }
+        session.panel.setPadding(
+            session.panel.paddingLeft, session.panel.paddingTop,
+            session.panel.paddingRight, 0,
+        )
         scroll.addView(
             content,
             FrameLayout.LayoutParams(
@@ -16336,12 +16790,12 @@ class MainActivity : Activity() {
             // to the sheet edge instead of hard-clipping
             // above a dead band, worst for taller Persian
             // rows (2026-12-25).
-            clipToPadding = false
-            setPadding(0, 0, 0, dp(DesignTokens.Space.S2))
             addView(content)
         }
+        session.registerEndPaddedScroll(scroll)
         session.sheet.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         if (footer != null) {
+            session.registerEndPaddedFooter(footer)
             session.sheet.addView(
                 footer,
                 LinearLayout.LayoutParams(
@@ -16389,6 +16843,8 @@ class MainActivity : Activity() {
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(DesignTokens.Space.S2))
             addView(
                 body,
                 FrameLayout.LayoutParams(
@@ -16400,6 +16856,9 @@ class MainActivity : Activity() {
 
     private fun sheetTitle(text: String): TextView = TextView(this).apply {
         this.text = L10n.t(text)
+        gravity = Gravity.START
+        textDirection = appTextDirection()
+        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         textSize = DesignTokens.Type.SheetTitle
         typeface = displayBold
         setTextColor(palette.onSurface)
@@ -16914,7 +17373,7 @@ class MainActivity : Activity() {
      * full width under a hairline. No cells, no card.
      */
     private fun infoCard(risk: Cleanness.Result): View {
-        fun cell(label: String, value: String): LinearLayout = LinearLayout(this).apply {
+        fun cell(label: String, value: CharSequence): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(eyebrow(if (L10n.language == L10n.ENGLISH) label.uppercase(Locale.US) else L10n.t(label)))
             addView(TextView(this@MainActivity).apply {
@@ -16930,12 +17389,20 @@ class MainActivity : Activity() {
         }
         val countryLabel = when {
             risk.countryName != null && risk.countryCode != null ->
-                L10n.isolate(
-                    "${Countries.flagOf(risk.countryCode)} " +
+                isolateFlagLabel(
+                    countryFlagLabel(
+                        DesignTokens.Type.Detail *
+                            resources.displayMetrics.scaledDensity,
+                        risk.countryCode,
                         L10n.countryName(risk.countryCode, risk.countryName),
+                    ),
                 )
             risk.countryName != null -> risk.countryName
-            risk.countryCode != null -> "${Countries.flagOf(risk.countryCode)} ${Countries.nameOf(risk.countryCode)}"
+            risk.countryCode != null -> countryFlagLabel(
+                DesignTokens.Type.Detail *
+                    resources.displayMetrics.scaledDensity,
+                risk.countryCode, Countries.nameOf(risk.countryCode),
+            )
             else -> null
         }
         val provinceCity = listOfNotNull(risk.region, risk.city)
@@ -17323,10 +17790,6 @@ class MainActivity : Activity() {
             val accent: DesignTokens.Accent,
             val geoSource: String,
             val manualBypass: String,
-            val manualDnsMode: String,
-            val manualDnsCustom: String,
-            val domesticDnsMode: String,
-            val domesticDnsCustom: String,
             val perAppEnabled: Boolean,
             val perAppBypass: Boolean,
             val perAppSet: Set<String>,
@@ -17348,6 +17811,12 @@ class MainActivity : Activity() {
             // its config rows stand rendered, across rotation.
             val openSubscriptionId: String? = null,
             val openSubscriptionShown: Int = 200,
+            // The WARP only explanation and protocol rows
+            // stand open across rotation, like Saved.
+            val warpExpanded: Boolean = false,
+            // Undoing a removal restores the standing exact
+            // selection too when the removed row was it.
+            val lastRemovedWasExactSaved: Boolean = false,
         )
 
         private data class PreservedAddSubscription(

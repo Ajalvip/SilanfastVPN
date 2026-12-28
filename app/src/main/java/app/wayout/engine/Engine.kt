@@ -117,6 +117,84 @@ object Engine {
     var pingMs: Long = -1
         private set
 
+    // One manual ping at a time, user order 2026-12-28:
+    // the status card ping chip measures on tap.
+    private val manualPingRunning = AtomicInteger(0)
+
+    /**
+     * Manual ping from the status card chip: the same
+     * PattNG real delay road the watcher heartbeat rides
+     * (CoreManager.measureServingDelay through the serving
+     * outbound, behind the live Aether session), run only
+     * because the user tapped, never on a timer. It takes
+     * one global probe permit like the watcher ping, binds
+     * to epoch, serving config, controller and network, and
+     * a result whose ground moved is dropped. A reply
+     * publishes pingMs so the chip tweens to it; silence
+     * condemns nobody, because a manual measure is a
+     * question, not a verdict: watcher suspicion, stall
+     * incidents and switching stay the watcher's alone.
+     * Returns false at once when not connected or a manual
+     * ping already stands; onDone receives the delay, or
+     * -1 for no reply, on the measure thread.
+     */
+    fun manualPing(onDone: (Long) -> Unit): Boolean {
+        if (phase != Phase.CONNECTED) return false
+        if (!manualPingRunning.compareAndSet(0, 1)) return false
+        thread(name = "wayout-manual-ping", isDaemon = true) {
+            var delay = -1L
+            try {
+                if (networkDown || !tryProbePermits(1, "manual ping")) {
+                    LivingLog.log("NET", "manual ping refused, gate busy or network down")
+                } else {
+                    val pingEpoch = ownershipEpoch.get()
+                    val pingRaw = activeCandidate?.raw
+                    val pingController = CoreManager.controllerSeq()
+                    val pingNetworkKey = AetherSupervisor.networkKey
+                    delay = try {
+                        CoreManager.measureServingDelay()
+                    } catch (e: Throwable) {
+                        LivingLog.log(
+                            "NET", "manual ping measure threw, counted no reply",
+                            mapOf(
+                                "error" to LivingLog.redact(
+                                    (e.message ?: e.javaClass.simpleName).take(512),
+                                ),
+                            ),
+                        )
+                        -1L
+                    } finally {
+                        releaseProbePermits(1, "manual ping")
+                    }
+                    if (pingEpoch != ownershipEpoch.get() ||
+                        pingRaw != activeCandidate?.raw ||
+                        pingController != CoreManager.controllerSeq() ||
+                        pingNetworkKey != AetherSupervisor.networkKey ||
+                        networkDown || phase != Phase.CONNECTED
+                    ) {
+                        LivingLog.log(
+                            "NET", "manual ping result dropped, ground moved during measure",
+                            mapOf("delayMs" to delay.toString()),
+                        )
+                        delay = -1L
+                    } else if (delay >= 0) {
+                        pingMs = delay
+                        LivingLog.log(
+                            "NET", "manual ping reply",
+                            mapOf("delayMs" to delay.toString()),
+                        )
+                    } else {
+                        LivingLog.log("NET", "manual ping no reply")
+                    }
+                }
+            } finally {
+                manualPingRunning.set(0)
+                onDone(delay)
+            }
+        }
+        return true
+    }
+
     @Volatile
     var trafficDownRate: String = ""
 
@@ -228,6 +306,16 @@ object Engine {
 
     @Volatile
     private var activeCandidate: ProxyCandidate? = null
+
+    /**
+     * The standing serving core is the WARP-only shape, entry
+     * as exit with no candidate behind it. Selection alone
+     * cannot say this: a failed live switch to WARP restores
+     * the chained exit while WARP stays selected, and leaving
+     * WARP changes selection before the chained exit serves.
+     */
+    @Volatile
+    private var warpServingActive = false
 
     /** Parsed list: the Automatic pool, source of the Country pool. */
     @Volatile
@@ -596,6 +684,8 @@ object Engine {
             val epoch = spareEpoch.incrementAndGet()
             val kept = spares.filter { spare ->
                 when {
+                    // WARP-only has no exits and no spares.
+                    pool == WARP_CODE -> false
                     pool == null || oneIdOf(pool) != null ->
                         spare.candidate.raw in automaticRaws
                     pool == SAVED_CODE -> context != null &&
@@ -640,6 +730,8 @@ object Engine {
      * [differentDataCenter] and one is ready. Null when none.
      */
     private fun takeSpare(differentDataCenter: Boolean, exactRaw: String? = null): Picked? {
+        // WARP-only never takes an exit spare.
+        if (isWarpOnly()) return null
         val current = activeCandidate
         synchronized(spareLock) {
             // Validity at take time (slice 1): pool still
@@ -2157,13 +2249,20 @@ object Engine {
         awake: List<ProxyCandidate>,
         routing: Boolean,
         reason: String,
+        warpOnly: Boolean = false,
     ): Boolean = synchronized(coreStartLock) {
         if (!sessionAlive(gen)) {
             LivingLog.log("CHAIN", "serving start refused, stale session", mapOf("reason" to reason))
             return@synchronized false
         }
         servingOwnerGen = gen
-        val result = runCatching { CoreManager.startServing(awake, routing, reason) }
+        val result = runCatching {
+            if (warpOnly) {
+                CoreManager.startServingWarpOnly(routing, reason)
+            } else {
+                CoreManager.startServing(awake, routing, reason)
+            }
+        }
             .getOrElse { e ->
                 LivingLog.log(
                     "CHAIN", "serving start threw, counted failed",
@@ -2182,7 +2281,6 @@ object Engine {
             sessionRouting = result.routingActive
             val dropped = buildList {
                 if (result.droppedLan) add("LAN sharing")
-                if (result.droppedManualDns) add("manual DNS choice")
                 if (result.droppedManualBypass) add("manual bypass list")
                 if (result.droppedManualGeo) add("manual geo entries")
                 if (result.droppedRouting) add("routing")
@@ -2303,6 +2401,15 @@ object Engine {
                     !ghostIncident.avoidance.isEmpty,
                 verifiedScan = verifiedScan ||
                     !ghostIncident.avoidance.isEmpty,
+                // A preferred carrier is a WARP-only order:
+                // the chained road always starts automatic, so
+                // a stored protocol can never slow or narrow a
+                // normal connect.
+                preferredCarrier = if (isWarpOnly()) {
+                    preferredCarrier(context)
+                } else {
+                    null
+                },
             )
         }
             .getOrElse { e ->
@@ -2536,6 +2643,7 @@ object Engine {
 
     /** Favorites changed: spares verified from the old set are invalid (slice 3). */
     fun onFavoritesChanged() {
+        if (isWarpOnly()) return
         if (selectedCountryCode == SAVED_CODE) {
             clearSpares("favorites changed")
         } else if (selectedCountryCode == null ||
@@ -2637,6 +2745,7 @@ object Engine {
             // the phase and identity now.
             if (blockingHold && sessionGen.get() == holdGen) {
                 activeCandidate = null
+                warpServingActive = false
                 activeName = ""
                 exitIp = ""
                 exitCountry = ""
@@ -3008,6 +3117,7 @@ object Engine {
         // A watcher reply through the serving chain proves
         // the exact pick serving, so it is consumed here
         // exactly as on a landed trace proof.
+        if (isWarpOnly()) activeName = WARP_CODE
         appContext?.let { consumeExactPickOnProof(it, activeCandidate?.raw) }
         // A real delay reply through the serving chain is
         // proof enough for recent memory, same as the
@@ -3106,6 +3216,26 @@ object Engine {
      */
     private fun validateSelectionForConnect(context: Context) {
         val stored = selectedCountryCode ?: return
+        if (stored == SAVED_CODE) {
+            // A standing exact Saved selection whose star is
+            // gone (removed while the process was dead, or a
+            // torn store) clears to Automatic by name. It
+            // never silently reverts to the whole Saved pool
+            // and chooses another saved exit at random, and
+            // the stale raw is never served.
+            val exact = SavedExits.exactPick(context)
+            if (exact != null && !SavedExits.isStarred(context, exact)) {
+                LivingLog.log(
+                    "POOL",
+                    "exact saved selection gone at connect, cleared to automatic",
+                )
+                narrate("Config not found", StepKind.POOL, StepTone.WARN)
+                clearSavedExactSelectionToAutomatic(
+                    context, "exact saved exit gone at connect",
+                )
+            }
+            return
+        }
         val subId = subIdOf(stored)
         val oneId = oneIdOf(stored)
         if (subId == null && oneId == null) return
@@ -3124,6 +3254,73 @@ object Engine {
         selectedCountryCode = null
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY_COUNTRY, null).apply()
+    }
+
+    /**
+     * WARP-only pool code: the entry itself is the exit, no
+     * config chain behind it. Stored in the same country slot
+     * as every other pool; never a country code, so country
+     * proof and mismatch roads never claim it.
+     */
+    const val WARP_CODE: String = "WARP"
+
+    /** Entry protocol order for WARP-only; AUTOMATIC is the founded entry road. */
+    enum class WarpProtocol { AUTOMATIC, MASQUE_H2, MASQUE_H3, WIREGUARD }
+
+    /** True while the selected pool is WARP-only. */
+    fun isWarpOnly(): Boolean = selectedCountryCode == WARP_CODE
+
+    fun warpProtocol(context: Context): WarpProtocol {
+        val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .safeString(KEY_WARP_PROTOCOL, null)
+        return WarpProtocol.values().firstOrNull { it.name == stored }
+            ?: WarpProtocol.AUTOMATIC
+    }
+
+    /**
+     * Persist the WARP protocol order. While WARP-only is
+     * live the entry restarts on the new protocol at once;
+     * while off or chained it is stored only and lands on
+     * the next WARP-only connect.
+     */
+    fun setWarpProtocol(context: Context, protocol: WarpProtocol) {
+        appContext = context.applicationContext
+        val changed = warpProtocol(context) != protocol
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_WARP_PROTOCOL, protocol.name).apply()
+        LivingLog.log("APP", "warp protocol selection", mapOf("protocol" to protocol.name))
+        if (changed && isWarpOnly() && phase != Phase.OFF && phase != Phase.FAILED) {
+            queueWarpLiveSwitch("warp protocol change")
+        }
+    }
+
+    /** Supervisor carrier for the stored protocol; AUTOMATIC prefers none. */
+    private fun preferredCarrier(context: Context): AetherSupervisor.Carrier? =
+        when (warpProtocol(context)) {
+            WarpProtocol.AUTOMATIC -> null
+            WarpProtocol.MASQUE_H2 -> AetherSupervisor.Carrier.H2
+            WarpProtocol.MASQUE_H3 -> AetherSupervisor.Carrier.H3_STUN
+            WarpProtocol.WIREGUARD -> AetherSupervisor.Carrier.WG
+        }
+
+    /**
+     * Actual standing entry, protocol and gateway, as one
+     * display line ("MASQUE h3 · 162.159.1.1:443", IPv6
+     * bracketed). Null while no entry stands; never the
+     * requested protocol dressed as the actual one.
+     */
+    fun entryStatusText(): String? {
+        val status = runCatching { AetherSupervisor.entryStatus() }.getOrNull()
+            ?: return null
+        val ip = status.gatewayIp.trim()
+        if (ip.isEmpty() || status.gatewayPort !in 1..65535) return null
+        val host = if (':' in ip && !ip.startsWith("[")) "[$ip]" else ip
+        val label = status.protocolLabel.trim()
+        return if (label.isEmpty()) {
+            "$host:${status.gatewayPort}"
+        } else {
+            "$label · $host:${status.gatewayPort}"
+        }
     }
 
     const val SAVED_CODE: String = "SAVED"
@@ -3169,10 +3366,18 @@ object Engine {
         ) {
             return null
         }
+        val wasExactSavedSelection =
+            selectedCountryCode == SAVED_CODE &&
+                SavedExits.exactPick(context) == candidate.raw
         val starred = SavedExits.toggleStar(
             context,
             SavedExits.Saved(candidate.raw, candidate.name, ip, country),
         )
+        if (!starred && wasExactSavedSelection) {
+            clearSavedExactSelectionToAutomatic(
+                context, "exact saved exit unstarred",
+            )
+        }
         onFavoritesChanged()
         narrate(if (starred) "Exit saved" else "Exit removed from saved", StepKind.POOL)
         return starred
@@ -3402,6 +3607,10 @@ object Engine {
      * their proven country and Saved spares to the star, untouched.
      */
     private fun pruneSparesToPool(reason: String) {
+        if (isWarpOnly()) {
+            clearSpares("warp only, no spares")
+            return
+        }
         val pool = selectedCountryCode
         if (pool != null && oneIdOf(pool) == null && subIdOf(pool) == null) return
         val context = appContext ?: return
@@ -3430,6 +3639,7 @@ object Engine {
             LivingLog.log("POOL", "exact saved pick cleared by pool choice")
         }
         val changed = selectedCountryCode != code
+        val wasWarp = selectedCountryCode == WARP_CODE
         selectionGen.incrementAndGet()
         selectedCountryCode = code
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_COUNTRY, code).apply()
@@ -3456,6 +3666,19 @@ object Engine {
                 return
             }
         }
+        if ((changed && (code == WARP_CODE || wasWarp)) ||
+            (!changed && code == WARP_CODE && !warpServingActive)
+        ) {
+            // To WARP, from WARP, or WARP re-picked after a
+            // failed live switch restored the chained exit:
+            // the dedicated live switch, queued whole while
+            // connecting, offline or rebuilding.
+            if (phase != Phase.OFF && phase != Phase.FAILED) {
+                appContext = context.applicationContext
+                queueWarpLiveSwitch("pool change")
+            }
+            return
+        }
         if (changed && phase != Phase.OFF && phase != Phase.FAILED) {
             // Pool change in any live phase goes through the
             // one intent road: switchFromPool runs it now when
@@ -3481,39 +3704,93 @@ object Engine {
      */
     fun nextExit() {
         LivingLog.log("APP", "next exit pressed")
+        if (isWarpOnly()) {
+            narrate("WARP only, no next exit", StepKind.POOL)
+            return
+        }
         switchFromPool(reason = "next exit", differentDataCenter = true)
     }
 
     /**
-     * Exact pick consumption, only on exit proof: a pick that
-     * merely started serving, or whose proof has not landed,
-     * is not consumed, so a failed proof never silently spends
-     * the user's exact order. The proof retry and the serving
+     * Exact pick proof verdict, only on exit proof: a pick
+     * that merely started serving, or whose proof has not
+     * landed, is never spent, so a failed proof never
+     * silently spends the user's exact order. A Saved exact
+     * row is the standing selection and proof keeps it for
+     * the next connection and the next process; a single or
+     * contained subscription pick keeps its one-shot road
+     * and is consumed here. The proof retry and the serving
      * proof both land here.
      */
     private fun consumeExactPickOnProof(context: Context, raw: String?) {
-        if (raw != null && SavedExits.exactPick(context) == raw) {
+        val exact = SavedExits.exactPick(context)
+        val after = SavedExits.exactPickAfterProof(
+            selectedCountryCode, exact, raw,
+        )
+        if (exact != null && after == null) {
             SavedExits.setExactPick(context, null)
             LivingLog.log("POOL", "exact pick consumed on exit proof")
         }
     }
 
     /**
-     * Exact starred pick from the Saved exits list. Off: stored
-     * for next connect, sole checked candidate then, consumed
-     * on serve, never a pin (watcher stays free). Live: switch
+     * The standing Saved exact config was removed or
+     * unstarred. Selection clears to Automatic for the next
+     * connection instead of silently reverting to the whole
+     * Saved pool and choosing another saved config at
+     * random. A live serving exit is not switched by the
+     * removal itself; spares from the old Saved selection
+     * drop, and the country surface shows Automatic at once.
+     */
+    fun clearSavedExactSelectionToAutomatic(
+        context: Context,
+        reason: String,
+    ) {
+        appContext = context.applicationContext
+        if (selectedCountryCode != SAVED_CODE) return
+        selectionGen.incrementAndGet()
+        selectedCountryCode = null
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_COUNTRY, null).apply()
+        SavedExits.setExactPick(context, null)
+        clearSpares(reason)
+        LivingLog.log(
+            "POOL",
+            "exact saved selection removed, selection cleared to automatic",
+            mapOf("reason" to reason),
+        )
+        fireStateListener()
+    }
+
+    /**
+     * Exact starred pick from the Saved exits list, the
+     * standing selection: stored with the Saved pool code,
+     * sole checked candidate at every connect, never
+     * consumed by proven serve, never a pin (watcher and
+     * Next exit stay free inside a session, and the next
+     * connection still returns to this config). Live: switch
      * to that exact config, checked then exit-proven, staying
-     * on the current exit when it does not answer or prove.
-     * Pool becomes Saved exits either way. A standing pin on
-     * another exit is cleared: this pick is the newer order.
+     * on the current exit when it does not answer or prove,
+     * with the exact selection still standing for the next
+     * connection. Already serving it still records the
+     * selection before saying so. Tapping the Saved header
+     * is the pool choice and clears this pick in selectPool.
+     * A standing pin on another exit is cleared: this pick
+     * is the newer order. A row whose star was removed
+     * meanwhile is refused plainly, never served from a
+     * stale raw and never replaced by a random saved exit.
      */
     fun pickSavedExact(context: Context, raw: String) {
         appContext = context.applicationContext
-        if (activeCandidate?.raw == raw && servingPhase()) {
-            narrate("Already on this saved exit", StepKind.POOL)
+        if (!SavedExits.isStarred(context, raw)) {
+            LivingLog.log("POOL", "exact saved pick refused, not starred")
+            narrate("Config not found", StepKind.POOL, StepTone.WARN)
             return
         }
+        val alreadyServing =
+            activeCandidate?.raw == raw && servingPhase()
         val poolChanged = selectedCountryCode != SAVED_CODE
+        selectionGen.incrementAndGet()
         selectedCountryCode = SAVED_CODE
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_COUNTRY, SAVED_CODE).apply()
@@ -3527,6 +3804,10 @@ object Engine {
             "POOL", "exact saved exit picked",
             mapOf("phase" to phase.name, "live" to (phase != Phase.OFF && phase != Phase.FAILED).toString()),
         )
+        if (alreadyServing) {
+            narrate("Already on this saved exit", StepKind.POOL)
+            return
+        }
         if (phase == Phase.OFF || phase == Phase.FAILED) {
             narrate("Saved exit picked for next connection", StepKind.POOL)
             return
@@ -3570,6 +3851,7 @@ object Engine {
                 LivingLog.log("CLEAN", "cleanness proof stale, ownership moved, dropped")
                 return@thread
             }
+            if (isWarpOnly()) activeName = WARP_CODE
             exitIp = proof.ip
             exitCountry = proof.country
             fireStateListener()
@@ -3720,14 +4002,14 @@ object Engine {
         LivingLog.log("APP", if (enabled) "routing turned on" else "routing turned off")
     }
 
-    // Manual bypass and manual DNS (ManualRouting): the stored
-    // text is the user's own list, so it is never logged, only
-    // its parsed counts. Fresh installs read empty and auto; a
-    // stale or unknown stored mode reads back as auto, and a
-    // stale oversized list is capped at parse time in the core,
-    // never silently trimmed here. CoreManager re-reads these at
-    // every serving build, so an exit switch or reconnect picks
-    // up an edit; nothing polls beside live traffic.
+    // Manual bypass (ManualRouting): the stored text is the
+    // user's own list, so it is never logged, only its parsed
+    // counts. CoreManager re-reads it at every serving build,
+    // so an exit switch or reconnect picks up an edit; nothing
+    // polls beside live traffic. The user-chosen DNS feature
+    // was removed completely on 2026-12-26: its old preference
+    // keys are never read again and stand ignored on upgrade,
+    // harmless beside the v0.9.19 road (DnsConfig).
     fun manualBypass(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .safeString(KEY_MANUAL_BYPASS, "") ?: ""
@@ -3740,72 +4022,6 @@ object Engine {
             "APP", "manual bypass list saved",
             mapOf(
                 "entries" to parsed.entries.toString(),
-                "invalid" to parsed.invalid.size.toString(),
-            ),
-        )
-    }
-
-    fun manualDnsMode(context: Context): String {
-        val mode = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .safeString(KEY_MANUAL_DNS_MODE, "auto")?.trim()?.lowercase() ?: "auto"
-        return if (mode in setOf("auto", "cloudflare", "google", "quad9", "adguard", "verisign", "dyn", "custom")) mode else "auto"
-    }
-
-    fun setManualDnsMode(context: Context, mode: String) {
-        val normalized = mode.trim().lowercase()
-        val stored = if (normalized in setOf("auto", "cloudflare", "google", "quad9", "adguard", "verisign", "dyn", "custom")) {
-            normalized
-        } else {
-            "auto"
-        }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_MANUAL_DNS_MODE, stored).apply()
-        LivingLog.log("APP", "manual dns mode saved", mapOf("mode" to stored))
-    }
-
-    fun manualDnsCustom(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .safeString(KEY_MANUAL_DNS_CUSTOM, "") ?: ""
-
-    fun setManualDnsCustom(context: Context, text: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_MANUAL_DNS_CUSTOM, text).apply()
-        val parsed = ManualRouting.parseDns(text, forRemote = true)
-        LivingLog.log(
-            "APP", "manual dns custom list saved",
-            mapOf(
-                "servers" to parsed.servers.size.toString(),
-                "invalid" to parsed.invalid.size.toString(),
-            ),
-        )
-    }
-
-    fun domesticDnsMode(context: Context): String {
-        val mode = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .safeString(KEY_DOMESTIC_DNS_MODE, "system")?.trim()?.lowercase() ?: "system"
-        return if (mode in DOMESTIC_DNS_MODES) mode else "system"
-    }
-
-    fun setDomesticDnsMode(context: Context, mode: String) {
-        val normalized = mode.trim().lowercase()
-        val stored = if (normalized in DOMESTIC_DNS_MODES) normalized else "system"
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_DOMESTIC_DNS_MODE, stored).apply()
-        LivingLog.log("APP", "domestic dns mode saved", mapOf("mode" to stored))
-    }
-
-    fun domesticDnsCustom(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .safeString(KEY_DOMESTIC_DNS_CUSTOM, "") ?: ""
-
-    fun setDomesticDnsCustom(context: Context, text: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_DOMESTIC_DNS_CUSTOM, text).apply()
-        val parsed = ManualRouting.parseDns(text, forRemote = false)
-        LivingLog.log(
-            "APP", "domestic dns custom list saved",
-            mapOf(
-                "servers" to parsed.servers.size.toString(),
                 "invalid" to parsed.invalid.size.toString(),
             ),
         )
@@ -4185,8 +4401,8 @@ object Engine {
         // longer carries must not ride into the download URL:
         // every geo fetch would fail against a dead repo and
         // the settings row would name a source no picker
-        // holds. Unknown reads as the default, the manual DNS
-        // mode rule; the stored value itself is left alone
+        // holds. Unknown reads as the default; the stored
+        // value itself is left alone
         // until the user picks again.
         val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .safeString(KEY_GEO_SOURCE, GeoAssets.DEFAULT_SOURCE)
@@ -4391,6 +4607,7 @@ object Engine {
             watcherSuspicion = false
             lastVerdictWasEntry = null
             activeCandidate = null
+            warpServingActive = false
             noteConnectFloor(5)
             setPhase(Phase.ENTRY, "Connecting entry")
         }
@@ -4476,10 +4693,264 @@ object Engine {
         stopEntryIfOwned(gen, "prepare stale cleanup after start")
     }
 
+
+    /**
+     * Serve WARP-only and prove it through the serving SOCKS,
+     * serveCheckedLocked's shape with no candidate: the entry
+     * is the exit, so the trace proof names the WARP exit
+     * itself (IP and country feed the card, cleanness and GPS
+     * exactly as a chained exit's proof does). Caller holds
+     * rebuildLock, except prepare, which owns the session
+     * alone. With [requireProof] and a chained exit standing
+     * behind, a failed proof or core start restores that exit
+     * unproven and returns false; otherwise the WARP serve
+     * stands unproven, honestly PROVING, and the watcher and
+     * proof retry judge it. False only when no WARP serving
+     * stands at the end.
+     */
+    private fun serveWarpLocked(
+        gen: Int,
+        narrationText: String,
+        tone: StepTone,
+        requireProof: Boolean,
+    ): Boolean {
+        val context = appContext ?: return false
+        if (!sessionAlive(gen)) return false
+        lastServeGateBusy = false
+        val epochAtStart = ownershipEpoch.get()
+        val previous = activeCandidate
+        lastServeEvidence = ServeEvidence(
+            captureSpawn(gen), BatchEvidence.empty("fill"), proofFailed = false,
+        )
+        cancelInFlightProbesBeforeServing("warp serving")
+        if (!startServingOwned(
+                gen, emptyList(), routingForServing(), "warp serving", warpOnly = true,
+            )
+        ) {
+            LivingLog.log("NET", "warp serving start failed")
+            if (!sessionAlive(gen) || epochAtStart != ownershipEpoch.get()) {
+                stopServingIfOwned(gen, "warp start failed after session ended")
+                return false
+            }
+            if (requireProof && previous != null &&
+                startServingOwned(
+                    gen, listOf(previous), routingForServing(),
+                    "restore previous exit after warp start failure",
+                )
+            ) {
+                activeCandidate = previous
+                warpServingActive = false
+                activeName = previous.name
+                exitIp = ""
+                exitCountry = ""
+                pingMs = -1
+                clearCleanness()
+                watcherSuspicion = true
+                if (phase == Phase.CONNECTED && tunUp) {
+                    setPhase(Phase.PROVING, "Switch failed, staying")
+                    if (!networkDown) retryProof(gen)
+                } else {
+                    narrate("Switch failed, staying", StepKind.CHAIN, StepTone.WARN)
+                }
+                LivingLog.log("NET", "previous exit restored after warp start failure, unproven")
+            }
+            return false
+        }
+        warpServingActive = true
+        if (!sessionAlive(gen)) {
+            stopServingIfOwned(gen, "warp serving started after session ended")
+            return false
+        }
+        // No candidate stands behind WARP; the published name
+        // waits for the proof below, exactly as a chained
+        // switch waits.
+        activeCandidate = null
+        activeName = ""
+        pingMs = -1
+        exitIp = ""
+        exitCountry = ""
+        clearCleanness()
+        logLanPosture(context, "warp serve")
+        LivingLog.log("CHAIN", "serving warp only, entry is the exit")
+        val proofPermit = acquireProbePermitsTimed(1, PING_DELAY_MS, "warp serving proof")
+        if (!proofPermit) {
+            lastServeGateBusy = true
+            lastServeEvidence = lastServeEvidence?.copy(
+                proofFailed = false, condemnedPeer = false,
+            )
+            LivingLog.log("CHAIN", "warp proof gate busy, serve stands unproven, retrying proof")
+            watcherSuspicion = true
+            if (phase == Phase.CONNECTED && tunUp) {
+                setPhase(Phase.PROVING, "Exit unproven, watcher checking")
+            } else {
+                narrate("Exit unproven, watcher checking", StepKind.PROOF, StepTone.WARN)
+            }
+            bumpEpoch("state transition")
+            if (tunUp && !networkDown) retryProof(gen)
+            fireStateListener()
+            return true
+        }
+        val proof = run {
+            try {
+                CoreManager.fetchTrace(CoreManager.SOCKS_PORT, 12_000)
+            } catch (e: Throwable) {
+                LivingLog.log(
+                    "CHAIN", "warp serving proof threw, counted no proof",
+                    mapOf(
+                        "error" to LivingLog.redact(
+                            (e.message ?: e.javaClass.simpleName).take(512),
+                        ),
+                    ),
+                )
+                null
+            } finally {
+                releaseProbePermits(1, "warp serving proof")
+            }
+        }
+        if (!sessionAlive(gen)) {
+            stopServingIfOwned(gen, "warp proof finished after session ended")
+            return false
+        }
+        val condemnedStanding = proof != null && pollCondemnedPeer(gen, "warp serve proof")
+        if (proof != null && !condemnedStanding &&
+            epochAtStart == ownershipEpoch.get() && !networkDown
+        ) {
+            activeName = WARP_CODE
+            exitIp = proof.ip
+            exitCountry = proof.country
+            watcherSuspicion = false
+            lastServeEvidence = lastServeEvidence?.copy(
+                proofFailed = false, condemnedPeer = false,
+            )
+            lastVerdictWasEntry = null
+            resetStallIncident()
+            bumpEpoch("state transition")
+            LivingLog.log(
+                "CHAIN", "warp exit proven through serving socks",
+                mapOf(
+                    "ip" to redactedIp(proof.ip), "loc" to proof.country,
+                    "warp" to proof.warp,
+                    "entry" to (entryStatusText() ?: "unknown"),
+                ),
+            )
+            markConnectedIfProven(gen)
+            narrate(narrationText, StepKind.CHAIN, tone)
+            if (phase == Phase.CONNECTED) scoreCleanness(gen, proof.ip)
+            fireStateListener()
+            return true
+        }
+        pingMs = -1
+        watcherSuspicion = true
+        lastServeEvidence = lastServeEvidence?.copy(
+            proofFailed = proof == null, condemnedPeer = condemnedStanding,
+        )
+        if (condemnedStanding) entryRestartPending.set(true)
+        LivingLog.log(
+            "CHAIN", "warp exit proof did not land",
+            mapOf(
+                "condemnedPeer" to condemnedStanding.toString(),
+                "entry" to (entryStatusText() ?: "unknown"),
+            ),
+        )
+        if (!requireProof || previous == null) {
+            if (phase == Phase.CONNECTED && tunUp) {
+                setPhase(Phase.PROVING, "Exit unproven, watcher checking")
+            } else {
+                narrate("Exit unproven, watcher checking", StepKind.PROOF, StepTone.WARN)
+            }
+            bumpEpoch("state transition")
+            if (tunUp && !networkDown) retryProof(gen)
+            fireStateListener()
+            return true
+        }
+        // Live switch to WARP unproven: the chained exit
+        // behind it is restored, shown unproven, never left
+        // claimed under a WARP name that did not prove.
+        if (!sessionAlive(gen) || epochAtStart != ownershipEpoch.get()) {
+            stopServingIfOwned(gen, "failed warp switch restore skipped after session ended")
+            return false
+        }
+        if (startServingOwned(
+                gen, listOf(previous), routingForServing(),
+                "restore previous exit after failed warp switch",
+            )
+        ) {
+            if (!sessionAlive(gen)) {
+                stopServingIfOwned(gen, "previous exit restored after session ended")
+                return false
+            }
+            activeCandidate = previous
+            warpServingActive = false
+            activeName = previous.name
+            exitIp = ""
+            exitCountry = ""
+            pingMs = -1
+            clearCleanness()
+            LivingLog.log("NET", "previous exit restored after warp proof failure, unproven")
+            if (phase == Phase.CONNECTED && tunUp) {
+                setPhase(Phase.PROVING, "Switch unproven, staying")
+                if (!networkDown) retryProof(gen)
+            } else {
+                narrate("Switch unproven, staying", StepKind.PROOF, StepTone.WARN)
+            }
+        } else if (!networkDown && sessionAlive(gen)) {
+            setPhase(Phase.FAILED, "Core failed")
+            reloadFailureListener?.invoke()
+        } else if (sessionAlive(gen)) {
+            narrate("Network down, waiting", StepKind.NET, StepTone.WARN)
+        }
+        fireStateListener()
+        return false
+    }
+
+    /**
+     * Ghost judgement for a WARP serve whose proof failed:
+     * the trace through the serving SOCKS is the whole chain,
+     * so its silence is the zero-answer shape, and the entry
+     * and outside witnesses inside classifyGhost decide the
+     * rest exactly as on the chained roads. True when a
+     * condemned combination was escaped and the caller should
+     * restart the entry flipped; WAIT_OUTSIDE waits here.
+     */
+    private fun warpGhostEscape(gen: Int, reason: String): Boolean {
+        if (networkDown || !sessionAlive(gen) || exitIp.isNotEmpty()) return false
+        val binding = captureBinding(
+            gen, "warp-serve", strongZeroShape = true, proved = 0,
+        )
+        val classified = classifyGhost(gen, binding, reason)
+        return when (classified.verdict) {
+            GhostEntryGuard.Verdict.GHOST -> {
+                lastFailureWasGhost = true
+                val condemnResult = condemnGhostCombination(reason, classified.binding)
+                if (condemnFlipAllowed(classified.verdict, condemnResult)) {
+                    true
+                } else {
+                    if (condemnResult == CondemnResult.BUDGET_SPENT && ghostRoadJam()) {
+                        roadJamWait(gen)
+                    }
+                    false
+                }
+            }
+            GhostEntryGuard.Verdict.WAIT_OUTSIDE -> {
+                when (witnessAndWait(
+                    gen, "$reason, outside dead", preJudged = classified.outside,
+                )) {
+                    ShitWait.RECOVERED -> entryRestartPending.set(true)
+                    ShitWait.NETWORK_DOWN -> entryPausedOffline = true
+                    ShitWait.SESSION_ENDED, ShitWait.ONLINE_FAULT_OURS -> Unit
+                }
+                false
+            }
+            else -> false
+        }
+    }
+
     /** True when the selected pool holds configs without the mixed list. */
     private fun hasPoolWithoutList(context: Context): Boolean {
         val selected = selectedCountryCode
         return when {
+            // WARP-only needs no list at all.
+            selected == WARP_CODE -> true
             subIdOf(selected) != null ->
                 Subscriptions.subCandidates(context, subIdOf(selected)!!).isNotEmpty()
             oneIdOf(selected) != null ->
@@ -4487,6 +4958,100 @@ object Engine {
             selected == SAVED_CODE -> SavedExits.all(context).isNotEmpty()
             selected == null -> Subscriptions.manualCandidates(context).isNotEmpty()
             else -> false
+        }
+    }
+
+
+    /**
+     * WARP-only connect, prepareBody's sibling: wait for the
+     * network, start the entry on the preferred carrier, run
+     * the geo worker beside it, serve WARP and prove the exit
+     * through the serving SOCKS. Ends PROVING exactly like the
+     * chained connect; TUN up and the watcher finish it. A
+     * proof that does not land on a ghost entry escapes the
+     * condemned combination bounded, an offline spell waits
+     * and arms recovery, and a dead outside road waits instead
+     * of failing the connect.
+     */
+    private fun prepareWarpBody(context: Context, gen: Int): Boolean {
+        var ghostRounds = 0
+        var forgetPending = false
+        while (true) {
+            if (!waitForNetwork(gen)) return false
+            setPhase(Phase.ENTRY, "Connecting entry")
+            noteNetworkKey(context)
+            val forgetEntry = forgetPending
+            forgetPending = false
+            if (!startEntryForPrepare(gen, context, forgetEntry)) {
+                if (!sessionAlive(gen)) return false
+                if (networkDown) {
+                    narrate("Network down, waiting", StepKind.NET, StepTone.WARN)
+                    continue
+                }
+                when (witnessAndWait(gen, "warp connect entry start failed")) {
+                    ShitWait.RECOVERED, ShitWait.NETWORK_DOWN -> continue
+                    ShitWait.SESSION_ENDED -> return false
+                    ShitWait.ONLINE_FAULT_OURS -> {
+                        setPhase(Phase.FAILED, "Entry down")
+                        return false
+                    }
+                }
+            }
+            noteConnectFloor(85)
+            if (!sessionAlive(gen)) return false
+            startGeoWorker(context, gen)
+            logLanPosture(context, "warp connect serve")
+            setPhase(Phase.PROVING, "Proving exit")
+            if (handoverDuringConnect.get()) {
+                handoverDuringConnect.set(false)
+                LivingLog.log("NET", "handover during warp connect, restarting entry before proof")
+                if (!waitForNetwork(gen)) return false
+                noteNetworkKey(context)
+                if (!startEntryForPrepare(gen, context)) {
+                    if (!sessionAlive(gen)) return false
+                    if (networkDown) {
+                        entryRestartPending.set(true)
+                        entryPausedOffline = true
+                        narrate("Network down, waiting", StepKind.NET, StepTone.WARN)
+                        setPhase(Phase.PROVING, "Proving exit")
+                        return true
+                    }
+                    setPhase(Phase.FAILED, "Entry down")
+                    stopEntryIfOwned(gen, "warp connect failed, handover entry restart")
+                    return false
+                }
+                if (!sessionAlive(gen)) return false
+            }
+            val served = serveWarpLocked(
+                gen, "WARP exit proven", StepTone.GOOD, requireProof = false,
+            )
+            if (!sessionAlive(gen)) return false
+            if (!served) {
+                if (networkDown) {
+                    entryRestartPending.set(true)
+                    entryPausedOffline = true
+                    narrate("Network down, waiting", StepKind.NET, StepTone.WARN)
+                    setPhase(Phase.PROVING, "Proving exit")
+                    return true
+                }
+                setPhase(Phase.FAILED, "Core failed")
+                stopEntryIfOwned(gen, "warp connect failed, core failed")
+                return false
+            }
+            if (exitIp.isEmpty() && !networkDown &&
+                ghostRounds < INCIDENT_MAX_VERDICTS * 2 &&
+                warpGhostEscape(gen, "warp connect proof failed")
+            ) {
+                ghostRounds++
+                forgetPending = true
+                continue
+            }
+            if (!sessionAlive(gen)) return false
+            setPhase(
+                Phase.PROVING,
+                if (exitIp.isNotEmpty()) "Raising tunnel" else "Proving exit",
+            )
+            return true
         }
     }
 
@@ -4508,6 +5073,9 @@ object Engine {
         AetherSupervisor.condemnedPeerMoveListener = { combo -> onCondemnedPeerMove(gen, combo) }
         noteNetworkKey(context)
         noteInitialNetwork(context)
+        // WARP-only connect: entry, geo worker, warp serving,
+        // proof. No list, no selection, no spares, ever.
+        if (isWarpOnly()) return prepareWarpBody(context, gen)
         // Offline pause in every connect phase (slice 1):
         // entry and list wait quietly while the device
         // network is down, captive included, and resume on
@@ -5363,7 +5931,7 @@ object Engine {
         // overlap died on ghost entries; no-op while that
         // worker still stands, its loop retries on proof.
         startGeoWorker(context, gen)
-        if (staleListRefreshPending && startListRefresh(context, gen)) {
+        if (!isWarpOnly() && staleListRefreshPending && startListRefresh(context, gen)) {
             staleListRefreshPending = false
         }
         // Every due auto-update subscription refreshes in
@@ -5379,7 +5947,7 @@ object Engine {
                 } catch (e: InterruptedException) {
                     return@thread
                 }
-                if (!sessionAlive(gen) || networkDown) return@thread
+                if (!sessionAlive(gen) || networkDown || isWarpOnly()) return@thread
                 Subscriptions.refreshDueAsync(context, SUB_REFRESH_MAX_AGE_MS)
             }
         }
@@ -5480,7 +6048,11 @@ object Engine {
                         return@thread
                     }
                     if (proof != null) {
-                        activeCandidate?.let { activeName = it.name }
+                        if (isWarpOnly()) {
+                            activeName = WARP_CODE
+                        } else {
+                            activeCandidate?.let { activeName = it.name }
+                        }
                         exitIp = proof.ip
                         exitCountry = proof.country
                         rememberProvenCountry(activeRaw ?: "", proof.country)
@@ -5532,7 +6104,8 @@ object Engine {
      * back to the full list or a flagged config exits elsewhere.
      */
     private fun narrateCountryMismatch(provenCountry: String) {
-        if (provenCountry.isEmpty()) return
+        // WARP exits where it exits; no country was ordered.
+        if (provenCountry.isEmpty() || isWarpOnly()) return
         val selected = selectedCountryCode
         if (selected != null && isCountryCode(selected) &&
             !selected.equals(provenCountry, ignoreCase = true)
@@ -5574,6 +6147,10 @@ object Engine {
      * connect, rebuild or teardown switch. No keeper exists.
      */
     private fun logSpareReadiness(reason: String) {
+        if (isWarpOnly()) {
+            LivingLog.log("POOL", "warp only, no spares", mapOf("reason" to reason))
+            return
+        }
         val count = spareCount()
         LivingLog.log(
             "POOL",
@@ -5751,7 +6328,11 @@ object Engine {
         refillWindow: Boolean = false,
         excludeRaw: String? = null,
     ): Boolean = try {
-        fillSparesInner(gen, deadlineMs, refillWindow, excludeRaw)
+        if (isWarpOnly()) {
+            false
+        } else {
+            fillSparesInner(gen, deadlineMs, refillWindow, excludeRaw)
+        }
     } catch (e: Throwable) {
         LivingLog.log(
             "POOL", "spare fill threw, spares short, serving proceeds",
@@ -6360,6 +6941,8 @@ object Engine {
     private fun poolCandidates(): List<ProxyCandidate> {
         val selected = selectedCountryCode
         return when {
+            // WARP-only selects no config, ever.
+            selected == WARP_CODE -> emptyList()
             selected == null || oneIdOf(selected) != null -> automaticCandidates()
             subIdOf(selected) != null -> {
                 val context = appContext ?: return emptyList()
@@ -6475,6 +7058,9 @@ object Engine {
      */
     private fun poolMember(candidate: ProxyCandidate): Boolean {
         val selected = selectedCountryCode
+        // No config is a member of WARP-only, pin or exact
+        // pick included: the entry alone serves.
+        if (selected == WARP_CODE) return false
         val context = appContext
         if (context != null && SavedExits.pinned(context) == candidate.raw) return true
         if (context != null && SavedExits.exactPick(context) == candidate.raw) return true
@@ -7118,7 +7704,11 @@ object Engine {
      * SUB:<id> or ONE:<id> code can never enter the proof gate.
      */
     private fun requiredCountry(): String? =
-        selectedCountryCode?.takeIf { isCountryCode(it) }
+        if (isWarpOnly()) {
+            null
+        } else {
+            selectedCountryCode?.takeIf { isCountryCode(it) }
+        }
 
     // Proven exit country per config raw with its proof time,
     // learned at candidate and serving proof. A config proven
@@ -7467,6 +8057,10 @@ object Engine {
         // gate-busy or empty-pool pick leaves no shape
         // behind for a later switch to classify.
         lastPickEvidence = BatchEvidence.empty("pick")
+        if (isWarpOnly()) {
+            LivingLog.log("POOL", "checked selection refused, warp only")
+            return null
+        }
         if (servingRunning()) {
             LivingLog.log(
                 "POOL", "checked selection beside live serving refused, ready spares only",
@@ -9320,6 +9914,21 @@ object Engine {
             incidentVerdicts++
             if (incidentBudget == null) incidentBudget = ScanBudget()
         }
+        // WARP-only stall: there is no exit to switch, the
+        // entry is the exit, so every stall verdict is entry
+        // recovery, ghost condemnation inside it included.
+        if (isWarpOnly() || warpServingActive) {
+            lastVerdictWasEntry = true
+            LivingLog.log(
+                "NET", "watcher verdict: warp only stall, entry recovery",
+                mapOf("retryAttempt" to retryAttempt.toString()),
+            )
+            recoverEntry(
+                gen, "Entry down, reconnecting", epoch, token,
+                forgetRememberedGateway = false,
+            )
+            return
+        }
         // Probe budget: verdict probes outrank spare
         // probing, cancelled and awaited bounded before
         // the witnesses run.
@@ -9664,7 +10273,11 @@ object Engine {
         forgetRememberedGateway: Boolean = false,
     ): Boolean {
         val context = appContext ?: return false
-        if (!sessionAlive(gen) || activeCandidate == null) return false
+        if (!sessionAlive(gen) ||
+            (activeCandidate == null && !isWarpOnly() && !warpServingActive)
+        ) {
+            return false
+        }
         if (verdictToken >= 0 && verdictToken != watcherGen.get()) {
             LivingLog.log("NET", "entry recovery stale, watcher replaced, dropped")
             return false
@@ -9722,8 +10335,12 @@ object Engine {
                     entryPausedOffline = true
                     return@withRebuildLock
                 }
-                // Recapture inside the lock (slice 1).
-                val current = activeCandidate ?: return@withRebuildLock
+                // Recapture inside the lock (slice 1). WARP
+                // serving recaptures as no candidate at all.
+                val current = activeCandidate
+                if (current == null && !isWarpOnly() && !warpServingActive) {
+                    return@withRebuildLock
+                }
                 // Honest phase during the recovery blackhole:
                 // not CONNECTED, no old exit identity shown,
                 // until the re-serve proves again. Existing
@@ -9765,6 +10382,27 @@ object Engine {
                         break
                     }
                     lastFillEvidence = BatchEvidence.empty("fill")
+                    if (current == null || isWarpOnly()) {
+                        // WARP recovery: no spares, no exit
+                        // re-serve, the entry re-proves as the
+                        // exit itself. A proof failure on a
+                        // ghost entry condemns and escapes
+                        // flipped, bounded like the chained
+                        // ghost loop below.
+                        ok = serveWarpLocked(
+                            gen, "Entry reconnected", StepTone.GOOD,
+                            requireProof = false,
+                        )
+                        if (!ok || networkDown || !sessionAlive(gen)) break
+                        if (exitIp.isNotEmpty()) break
+                        if (ghostRounds >= INCIDENT_MAX_VERDICTS) break
+                        if (!warpGhostEscape(gen, "warp recovery proof failed")) break
+                        ghostRounds++
+                        flipAuthorized = true
+                        staleSpares("warp recovery ghost escape")
+                        clearDeadMemory("warp recovery ghost escape")
+                        continue
+                    }
                     if (!isPinned() && spareCount() < SPARE_TARGET && !networkDown) {
                         // Refill probes only beside a confirmed
                         // teardown; an unconfirmed stop skips
@@ -10358,6 +10996,14 @@ object Engine {
         budget: ScanBudget,
         verdictSpent: Boolean = false,
     ): Boolean {
+        // A queued stall verdict landing on WARP-only recovers
+        // the entry; it never batches exits.
+        if (isWarpOnly() || warpServingActive) {
+            return recoverEntry(
+                gen, "Entry down, reconnecting", epoch, verdictToken,
+                forgetRememberedGateway = false,
+            )
+        }
         cancelSpareProbes(await = true, reason = "stall switch")
         var deferRefunded = false
         var tornDownPrevious: ProxyCandidate? = null
@@ -10634,6 +11280,7 @@ object Engine {
         // publish only in the proven branch, so an unproven
         // switch never shows the new exit as the exit.
         activeCandidate = next
+        warpServingActive = false
         // Recent memory waits for the serving proof below:
         // a switch candidate whose proof fails and rolls
         // back was never served.
@@ -11053,6 +11700,11 @@ object Engine {
             return
         }
         if (pending.reason == "pool change") {
+            if (isWarpOnly() && warpServingActive && exitIp.isNotEmpty()) {
+                LivingLog.log("APP", "queued pool change satisfied, warp already serving")
+                narrate("Already on WARP, staying", StepKind.POOL)
+                return
+            }
             val active = activeCandidate
             if (active != null && poolMember(active)) {
                 LivingLog.log(
@@ -11085,6 +11737,200 @@ object Engine {
         )
     }
 
+
+    /**
+     * Live switch to or from WARP-only, and a protocol change
+     * while WARP stands, on one dedicated thread under the
+     * switching claim: entry restart on the ordered carrier
+     * road, then WARP serving and proof, or automatic entry,
+     * list load when the pool has none standing, a checked
+     * pick and a proven chained serve. Busy, offline or
+     * still connecting queues as pool-change intent and drains
+     * through switchFromPool's warp guard, never dropped.
+     */
+    private fun queueWarpLiveSwitch(reason: String, exactRaw: String? = null) {
+        val context = appContext ?: return
+        val gen = sessionGen.get()
+        if (phase == Phase.OFF || phase == Phase.FAILED) return
+        if (!servingPhase() || !tunUp || networkDown ||
+            reloading.get() || recoveringEntry.get() ||
+            !switching.compareAndSet(false, true)
+        ) {
+            LivingLog.log(
+                "APP", "warp live switch queued behind current state",
+                mapOf(
+                    "reason" to reason, "phase" to phase.name,
+                    "networkDown" to networkDown.toString(),
+                ),
+            )
+            queuePendingSwitch(
+                PendingSwitch(
+                    "pool change", false, gen, ownershipEpoch.get(),
+                    exactRaw = exactRaw,
+                ),
+            )
+            return
+        }
+        try {
+            thread(name = "wayout-warp-switch", isDaemon = true) {
+                try {
+                    runWarpLiveSwitch(gen, context, reason, exactRaw)
+                } catch (e: Throwable) {
+                    LivingLog.log(
+                        "POOL", "warp live switch threw",
+                        mapOf(
+                            "reason" to reason,
+                            "error" to LivingLog.redact(
+                                (e.message ?: e.javaClass.simpleName).take(512),
+                            ),
+                        ),
+                    )
+                    if (sessionAlive(gen)) {
+                        narrate("Switch failed, staying", StepKind.POOL, StepTone.WARN)
+                    }
+                } finally {
+                    if (gen == sessionGen.get()) switching.set(false)
+                    drainPendingSwitch(gen)
+                }
+            }
+        } catch (e: Throwable) {
+            if (gen == sessionGen.get()) switching.set(false)
+            LivingLog.log("POOL", "warp switch thread could not start, intent requeued")
+            queuePendingSwitch(
+                PendingSwitch(
+                    "pool change", false, gen, ownershipEpoch.get(),
+                    exactRaw = exactRaw, requeued = true,
+                ),
+            )
+        }
+    }
+
+    private fun runWarpLiveSwitch(
+        gen: Int, context: Context, reason: String, exactRaw: String?,
+    ) {
+        if (isWarpOnly()) {
+            narrate("Switching to WARP", StepKind.POOL)
+            cancelSpareProbes(await = true, reason = "warp live switch")
+            clearSpares("warp only live switch")
+            withRebuildLock("rebuild") {
+                if (!sessionAlive(gen)) return@withRebuildLock
+                if (networkDown) {
+                    entryRestartPending.set(true)
+                    narrate("Network down, waiting", StepKind.NET, StepTone.WARN)
+                    return@withRebuildLock
+                }
+                noteNetworkKey(context)
+                // Entry restarts on the preferred carrier;
+                // startEntryOwned reads the protocol only
+                // because WARP-only stands selected.
+                if (!startEntryOwned(gen, context, "warp live switch entry")) {
+                    if (sessionAlive(gen)) {
+                        entryRestartPending.set(true)
+                        narrate("Entry down, reconnecting", StepKind.ENTRY, StepTone.WARN)
+                    }
+                    return@withRebuildLock
+                }
+                if (!sessionAlive(gen)) return@withRebuildLock
+                serveWarpLocked(gen, "WARP connected", StepTone.GOOD, requireProof = true)
+            }
+            if (sessionAlive(gen) && servingPhase() && !networkDown) {
+                startWatcher(gen, "warp live switch finished")
+            }
+            return
+        }
+        // Leaving WARP for a chained pool.
+        narrate("Finding next exit", StepKind.POOL)
+        cancelSpareProbes(await = true, reason = "leaving warp switch")
+        withRebuildLock("rebuild") {
+            if (!sessionAlive(gen)) return@withRebuildLock
+            if (networkDown) {
+                entryRestartPending.set(true)
+                narrate("Network down, waiting", StepKind.NET, StepTone.WARN)
+                return@withRebuildLock
+            }
+            noteNetworkKey(context)
+            // Entry back to the automatic chained road: no
+            // preferred carrier rides a chained connect.
+            if (!startEntryOwned(gen, context, "leaving warp entry restart")) {
+                if (sessionAlive(gen)) {
+                    entryRestartPending.set(true)
+                    narrate("Entry down, reconnecting", StepKind.ENTRY, StepTone.WARN)
+                }
+                return@withRebuildLock
+            }
+            if (!sessionAlive(gen)) return@withRebuildLock
+            // A WARP-only session may never have loaded the
+            // list; load it now, seed or cache first, before
+            // any checked selection judges an empty pool.
+            if (candidates.isEmpty()) {
+                val loaded = loadList(context, gen)
+                val body = loaded.body
+                if (body != null) {
+                    setCandidates(parseListCached(body))
+                    if (staleListRefreshPending && startListRefresh(context, gen)) {
+                        staleListRefreshPending = false
+                    }
+                } else if (!hasPoolWithoutList(context)) {
+                    LivingLog.log("LIST", "leaving warp, no list, staying on warp")
+                    narrate("No list, staying on WARP", StepKind.LIST, StepTone.WARN)
+                    exitIp = ""
+                    exitCountry = ""
+                    clearCleanness()
+                    if (phase == Phase.CONNECTED) {
+                        setPhase(Phase.PROVING, "Proving exit")
+                    }
+                    retryProof(gen)
+                    return@withRebuildLock
+                }
+            }
+            if (!sessionAlive(gen) || networkDown) return@withRebuildLock
+            // Checked selection never probes beside serving:
+            // the WARP core tears down first, and a pick that
+            // finds nothing restores WARP serving whole.
+            if (!stopServingForTeardown("leaving warp checked batch")) {
+                narrate("Switch failed, staying on WARP", StepKind.POOL, StepTone.WARN)
+                return@withRebuildLock
+            }
+            exitIp = ""
+            exitCountry = ""
+            pingMs = -1
+            clearCleanness()
+            watcherSuspicion = true
+            if (phase == Phase.CONNECTED) {
+                setPhase(Phase.PROVING, "Finding next exit")
+            }
+            val picked = pickChecked(
+                gen, exclude = null, budget = ScanBudget(),
+                exactRaw = exactRaw, widthCap = SPARE_TARGET * 2,
+            )
+            if (picked == null) {
+                LivingLog.log("POOL", "leaving warp found no answering config, restoring warp")
+                serveWarpLocked(gen, "WARP connected", StepTone.GOOD, requireProof = false)
+                if (sessionAlive(gen)) {
+                    narrate("No answering config, staying on WARP", StepKind.POOL, StepTone.WARN)
+                }
+                return@withRebuildLock
+            }
+            if (sessionAlive(gen) && !networkDown && spareCount() < SPARE_TARGET) {
+                narrate("Checking spare exits", StepKind.POOL)
+                fillSpares(
+                    gen, deadlineMs = PING_TIMEOUT_MS,
+                    refillWindow = true, excludeRaw = picked.candidate.raw,
+                )
+            }
+            val served = serveCheckedLocked(
+                gen, picked.candidate, picked.delayMs, "Exit switched",
+                StepTone.GOOD, guardPin = false, requireProof = true,
+            )
+            if (!served && !servingRunning() && sessionAlive(gen) && !networkDown) {
+                serveWarpLocked(gen, "WARP connected", StepTone.GOOD, requireProof = false)
+            }
+        }
+        if (sessionAlive(gen) && servingPhase() && !networkDown) {
+            startWatcher(gen, "leaving warp switch finished")
+        }
+    }
+
     private fun switchFromPool(
         reason: String,
         differentDataCenter: Boolean,
@@ -11102,6 +11948,13 @@ object Engine {
         // intent and drain after, never silently dropped and
         // never run into a dead network or a rebuild.
         if (phase == Phase.OFF || phase == Phase.FAILED) return
+        // To WARP, from WARP, or an exact pick out of WARP:
+        // the dedicated live switch owns it, never an exit
+        // batch beside or instead of the WARP serve.
+        if (isWarpOnly() || warpServingActive) {
+            queueWarpLiveSwitch(reason, exactRaw)
+            return
+        }
         if (!servingPhase() || !tunUp || networkDown ||
             reloading.get() || recoveringEntry.get() ||
             !switching.compareAndSet(false, true)
@@ -11799,7 +12652,7 @@ object Engine {
                 }
                 val claimed = intervalReady &&
                     servingPhase() &&
-                    activeCandidate != null &&
+                    (activeCandidate != null || isWarpOnly() || warpServingActive) &&
                     !switching.get() && !recoveringEntry.get() &&
                     reloading.compareAndSet(false, true)
                 if (claimed) {
@@ -11923,10 +12776,17 @@ object Engine {
                 }
                 // Recapture inside the lock (slice 1): serve
                 // the config serving now, never a stale one.
-                val current = activeCandidate ?: return@withRebuildLock
+                // WARP serving recaptures as no candidate.
+                val current = activeCandidate
+                if (current == null && !isWarpOnly() && !warpServingActive) {
+                    return@withRebuildLock
+                }
                 LivingLog.log(
                     "NET", "handover reload serving recaptured",
-                    mapOf("name" to current.name, "epochMoved" to (epoch != ownershipEpoch.get()).toString()),
+                    mapOf(
+                        "name" to (current?.name ?: WARP_CODE),
+                        "epochMoved" to (epoch != ownershipEpoch.get()).toString(),
+                    ),
                 )
                 // Audit H7 adaptation: entry restarts first while the
                 // old serving core still stands; serving rebuilds
@@ -11974,6 +12834,29 @@ object Engine {
                     }
                     staleSpares("handover rebuild")
                     lastFillEvidence = BatchEvidence.empty("fill")
+                    if (current == null || isWarpOnly()) {
+                        // WARP handover: entry restarted above
+                        // on the preferred carrier, WARP
+                        // re-serves and re-proves, ghost
+                        // escape flipped and bounded.
+                        logLanPosture(context, "handover warp serve")
+                        served = serveWarpLocked(
+                            gen, "Network changed, reconnected", StepTone.GOOD,
+                            requireProof = false,
+                        )
+                        if (!served) {
+                            failed = true
+                            break
+                        }
+                        if (networkDown || !sessionAlive(gen)) break
+                        if (exitIp.isNotEmpty()) break
+                        if (ghostRounds >= INCIDENT_MAX_VERDICTS) break
+                        if (!warpGhostEscape(gen, "warp handover proof failed")) break
+                        ghostRounds++
+                        flipAuthorized = true
+                        clearDeadMemory("warp handover ghost escape")
+                        continue
+                    }
                     if (!isPinned() && spareCount() < SPARE_TARGET && !networkDown) {
                         if (stopServingForTeardown("handover spare refill")) {
                             narrate("Checking spare exits", StepKind.POOL)
@@ -12581,6 +13464,7 @@ object Engine {
             entrySpawnGen.incrementAndGet()
             runCatching { AetherSupervisor.stop("engine shutdown") }
             activeCandidate = null
+            warpServingActive = false
             activeName = ""
             exitIp = ""
             exitCountry = ""
@@ -12961,13 +13845,9 @@ object Engine {
 
     private const val PREFS = "wayout_prefs"
     private const val KEY_COUNTRY = "country"
+    private const val KEY_WARP_PROTOCOL = "warp_protocol"
     private const val KEY_ROUTING_ENABLED = "routing_enabled"
     private const val KEY_MANUAL_BYPASS = "manual_bypass"
-    private const val KEY_MANUAL_DNS_MODE = "manual_dns_mode"
-    private const val KEY_MANUAL_DNS_CUSTOM = "manual_dns_custom"
-    private const val KEY_DOMESTIC_DNS_MODE = "domestic_dns_mode"
-    private const val KEY_DOMESTIC_DNS_CUSTOM = "domestic_dns_custom"
-    private val DOMESTIC_DNS_MODES = setOf("system", "alidns", "electro", "radar", "shecan", "yandex", "custom")
     private const val KEY_BYPASS_LAN = "bypass_lan"
     private const val KEY_MODE = "pref_mode"
     private const val KEY_KILL_SWITCH = "pref_kill_switch"

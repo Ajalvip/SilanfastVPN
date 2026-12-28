@@ -237,7 +237,12 @@ class ConnectionsUiTest {
         assertTrue(main.contains("HapticFeedbackConstants.LONG_PRESS"))
         assertFalse(main.contains("wrapper.performHapticFeedback("))
         assertEquals(4, main.split("setOnClickListener {").size - 1)
-        assertTrue(main.split("setHapticClickListener {").size - 1 >= 70)
+        // Exactly 73 haptic click sites stand: 69 after
+        // the DNS feature removal, plus WARP only header,
+        // its chevron and its protocol rows, plus the
+        // status card ping chip. Exact, so a button losing
+        // its haptic or a new silent button fails here.
+        assertEquals(73, main.split("setHapticClickListener {").size - 1)
         // Helper definition, click road, two switch roads
         // and the sheet handle tap road.
         assertEquals(5, main.split("playMainHaptic()").size - 1)
@@ -328,7 +333,8 @@ class ConnectionsUiTest {
         // App names carry no isolate; exit chip is one
         // RTL unit centered in the locale paragraph.
         assertTrue(page.contains("text = identity.second"))
-        assertTrue(page.contains("text = L10n.isolateRtl(exitChip)"))
+        assertTrue(page.contains("append(BidiPolicy.RLI)"))
+        assertTrue(page.contains("append(exitChip)"))
         // Footer mirrors as one centered row in Persian,
         // label centered in the locale paragraph.
         val footer = main.substringAfter("val footerText =")

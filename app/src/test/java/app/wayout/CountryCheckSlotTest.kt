@@ -66,14 +66,19 @@ class CountryCheckSlotTest {
     @Test
     fun everySheetRowCarriesTheCheck() {
         val sheet = sheet()
-        // Eight call sites plus the helper definition:
-        // Saved body row, Saved header, Subscriptions
-        // header, single config row, subscription card
-        // header, whole subscription row, contained config
-        // row, and countryRow itself, which serves
-        // Automatic and every country.
+        // Ten call sites plus the helper definition:
+        // WARP-only preferred protocol row, WARP-only
+        // header, Saved body row, Saved header,
+        // Subscriptions header, single config row,
+        // subscription card header, whole subscription
+        // row, contained config row, and countryRow
+        // itself, which serves Automatic and every
+        // country. The two WARP-only sites arrived with
+        // the unchained entry; every new sheet row
+        // carries the same check slot, never a second
+        // glyph road.
         assertEquals(
-            9,
+            11,
             Regex("""selectedCheckSlot\(""").findAll(sheet).count(),
         )
         // The Subscriptions header check toggles between
@@ -120,6 +125,25 @@ class CountryCheckSlotTest {
         assertTrue(sheet.contains("Engine.selectSubscription(this@MainActivity, entry.id)"))
         assertTrue(sheet.contains("Engine.pickSubscriptionExact("))
         assertTrue(sheet.contains("Engine.pickSavedExact(this@MainActivity, entry.raw)"))
+        // Exact Saved row check stands only under the Saved
+        // selection, and the Saved header check is pool-only:
+        // an exact choice never also claims the whole pool.
+        assertTrue(
+            sheet.contains(
+                "SavedExits.exactPick(this) == entry.raw",
+            ),
+        )
+        assertTrue(
+            sheet.contains(
+                "SavedExits.exactPick(this) == null",
+            ),
+        )
+        // Removal of the exact row clears to Automatic and
+        // undo restores the exact selection with the star.
+        assertTrue(
+            sheet.contains("clearSavedExactSelectionToAutomatic"),
+        )
+        assertTrue(sheet.contains("lastRemovedWasExactSaved"))
         // The chosen state still reads in words for
         // accessibility on the country and card rows.
         assertTrue(sheet.contains("L10n.t(\", selected\")"))

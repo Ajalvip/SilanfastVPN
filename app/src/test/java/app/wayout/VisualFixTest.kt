@@ -36,6 +36,44 @@ class VisualFixTest {
         assertFalse(main.contains("liveDot, View.GONE"))
         // Scroll fallback wraps at the content budget.
         assertTrue(main.contains("mainFit.contentBudgetDp("))
+        // No bottom band in any sheet or menu (device
+        // report 2026-12-26, cleanness sheet): sheets stand
+        // on the bottom edge, scroll viewports run to that
+        // edge, navigation inset is end padding inside the
+        // scroll or pinned footer, never floating margin
+        // plus sheet padding stacked under the viewport.
+        assertTrue(main.contains("private val bottomMarginPx: Int = 0"))
+        assertTrue(main.contains("fun registerEndPaddedScroll(scroll: ScrollView)"))
+        assertTrue(main.contains("fun registerEndPaddedFooter(footer: View)"))
+        assertTrue(main.contains("val end = dp(DesignTokens.Space.S2) + insetBottomPx"))
+        assertFalse(main.contains("pctH(0.02f))\n        val content"))
+        assertTrue(main.split("registerEndPaddedScroll(scroll)").size >= 3)
+        assertTrue(main.split("registerEndPaddedFooter(").size >= 3)
+        // Continuous fling in every sheet menu (device
+        // report 2026-12-27): maximum is judged by lift,
+        // never height against the window, and one virtual
+        // fling crosses sheet expansion into content up
+        // and content top into sheet shrink and close
+        // down, instead of momentum dying at finger lift.
+        assertTrue(main.contains("val nestedAtMax: Boolean get() = liftPx >= maxLiftPx - 1f"))
+        assertFalse(main.contains("currentHeightPx >= maxHeightPx"))
+        assertFalse(main.contains("currentHeightPx < maxHeightPx"))
+        assertTrue(main.contains("override fun fling(velocityY: Int)"))
+        assertTrue(main.contains("override fun computeScroll()"))
+        assertTrue(main.contains("val leftover = session.applyNestedDelta(delta.toFloat())"))
+        assertTrue(main.contains("session.applyNestedDelta(-sheetDelta.toFloat())"))
+        assertTrue(main.contains("fling((-velocityY).roundToInt())"))
+        // No dead second after closing a menu (device
+        // report 2026-12-27): both leaving windows stop
+        // eating touches at exit start, and a downward
+        // fling finishes the moment the sheet reaches
+        // its exit travel instead of decaying unseen
+        // over the app.
+        assertTrue(
+            main.split("FLAG_NOT_TOUCHABLE").size == 3,
+        )
+        assertTrue(main.contains("session.nestedDownTravelPx <= 1f"))
+        assertTrue(main.contains("velocityY == 0 || height == 0 || session.isDismissed"))
         assertTrue(main.contains("root.minimumHeight = layoutDp("))
         // Cards over the hero glow in both languages:
         // the landscape scroll wrapper carries the column.
@@ -45,8 +83,9 @@ class VisualFixTest {
         assertFalse(main.contains("(value * metrics.density).toInt()"))
         // The encrypted-DNS block counter and Private DNS
         // warning were removed with the block on
-        // 2026-12-26: no warning line may return to the
-        // DNS page geometry.
+        // 2026-12-26, and the whole user-chosen DNS feature
+        // with them: no warning line, dropdown, manual
+        // field, status line or test button may return.
         assertFalse(main.contains("EncryptedDns"))
         assertFalse(main.contains("privateDnsStrict"))
         assertFalse(
@@ -168,9 +207,9 @@ class VisualFixTest {
         assertTrue(main.contains("quickOffLanding"))
         assertTrue(main.contains("private fun View.setHapticClickListener"))
         assertFalse(main.contains("wrapper.performHapticFeedback("))
-        // DNS test voided by a staged change.
-        assertTrue(main.contains("dnsTestInvalidate()"))
-        assertTrue(main.contains("dnsTestGen++"))
+        // No DNS test stands to void: the feature is gone.
+        assertFalse(main.contains("dnsTestInvalidate"))
+        assertFalse(main.contains("Test DNS"))
         // Connections seed once, show more is a control.
         assertTrue(main.contains("preservedConnectionsSeeded"))
         assertTrue(main.contains("groupLimit += 30"))
@@ -222,10 +261,25 @@ class VisualFixTest {
         assertTrue(main.contains("maxOf(bars[3], lastBarInsetsPx[3])"))
         assertTrue(helper.contains("textAlignment = View.TEXT_ALIGNMENT_VIEW_START"))
         assertTrue(helper.contains("gravity = Gravity.START"))
-        // Language, theme, accent, mode, routing source,
-        // DNS header and DNS choices: seven call sites
-        // beside the definition.
-        assertTrue(main.split("selectorLabel(").size == 9)
+        // Language, theme, accent, mode, routing source
+        // and the WARP preferred protocol row: six call
+        // sites beside the definition. The DNS dropdown
+        // rows are gone with the feature. The protocol
+        // row joined 2026-12-28 after its Latin labels
+        // hugged the left edge in Persian.
+        assertTrue(main.split("selectorLabel(").size == 8)
+        // The status entry rectangle follows the app
+        // direction like every step row: no LTR layout
+        // pin on its row, icon at the logical start.
+        val entryRow = main.substringAfter("private fun buildHistoryEntryRow(")
+            .substringBefore("private fun renderHistoryEntryLine(")
+        assertFalse(entryRow.contains("LAYOUT_DIRECTION_LTR"))
+        // No platform window animation beside the manual
+        // sheet and panel motion: both dialog sessions
+        // disable it, or opening and closing show the
+        // sheet twice overlapping (device video
+        // 2026-12-28).
+        assertTrue(main.split("setWindowAnimations(0)").size == 3)
         // No bottom dam (user order 2026-12-25, remove
         // it completely): gesture insets never fold into
         // layout padding, the navigation bar is
@@ -346,14 +400,134 @@ class VisualFixTest {
     }
 
     @Test
-    fun sniffedDomainsRouteOnlyNeverExitResolved() {
+    fun noDnsFeatureStandsV0919RoadRestored() {
+        val main = source("MainActivity.kt")
         val core = source("engine/CoreManager.kt")
-        // Both serving inbounds route sniffed names only:
-        // the exit receives the IP the selected resolver
-        // answered and cannot re-resolve the domain with
-        // its own resolver. Fakedns still reverts in the
-        // core dispatcher, so direct names stand.
-        assertTrue(core.split("put(\"routeOnly\", true)").size == 3)
-        assertFalse(core.contains("put(\"routeOnly\", false)"))
+        val engine = source("engine/Engine.kt")
+        val dns = source("engine/DnsConfig.kt")
+        val manual = source("engine/ManualRouting.kt")
+        val l10n = source("L10n.kt")
+        // No dropdown, manual field, status line or test
+        // button in the settings UI, and no DNS strings
+        // left to label one in any language.
+        for (gone in listOf(
+            "Manual DNS", "Remote DNS", "Domestic DNS",
+            "Test DNS", "dnsDropdown", "dnsStatusRefresh",
+            "stagedManualDns", "stagedDomesticDns",
+        )) {
+            assertFalse(gone, main.contains(gone))
+            assertFalse(gone, l10n.contains("\"$gone\""))
+        }
+        // No selected-DNS plumbing: no preference reads, no
+        // parser or presets, no test inbound or its port.
+        for (gone in listOf(
+            "manualDnsMode", "domesticDnsMode", "parseDns",
+            "dnsPresetServers", "domesticDnsServers",
+            "DNS_TEST_PORT", "socks-dns-test", "plain-dns",
+        )) {
+            assertFalse(gone, core.contains(gone))
+            assertFalse(gone, engine.contains(gone))
+            assertFalse(gone, dns.contains(gone))
+            assertFalse(gone, manual.contains(gone))
+        }
+        // No routeOnly on either serving inbound: a sniffed
+        // name replaces the destination and the exit
+        // resolves it, the v0.9.19 road.
+        assertFalse(core.contains("put(\"routeOnly\""))
+        // The internal inbound always sniffs fakedns beside
+        // http, tls and quic; the port-53 hijack stands.
+        assertTrue(core.contains("add(JsonPrimitive(\"fakedns\"))"))
+        assertTrue(dns.contains("put(\"outboundTag\", \"dns-out\")"))
+        assertTrue(dns.contains("put(\"port\", \"53\")"))
+        // Manual bypass, Iran routing and the private TUN
+        // DNS feeding the hijack stand untouched.
+        assertTrue(main.contains("Manual bypass"))
+        assertTrue(source("WayOutVpnService.kt").contains("addDnsServer(TUN_DNS)"))
+        // Add-subscription button row (device screenshot
+        // 2026-12-28): Paste, Scan and Add drew over each
+        // other because the row was added bare, wrapping its
+        // content around three weighted children. The row
+        // stands MATCH_PARENT like every other button row,
+        // and the label inside each pill wraps instead of
+        // claiming weight beyond its third.
+        assertTrue(main.contains("sheet.addView(\n            buttons,"))
+        assertFalse(main.contains("sheet.addView(buttons)"))
+    }
+
+    @Test
+    fun iranLionSunEverywhereAndWarpSentenceTrimmed() {
+        val main = source("MainActivity.kt")
+        val wash = source("FlagWashView.kt")
+        val l10n = source("L10n.kt")
+        // Both screenshot flags: status label and exit-card
+        // wash stand the bundled lion-and-sun vector, never
+        // the Iran emoji or the bundled ir.webp emblem.
+        assertTrue(main.contains("R.drawable.ic_flag_lion_sun"))
+        assertTrue(main.contains("private fun countryFlagLabel("))
+        assertTrue(main.contains("setCountryFlagText("))
+        assertTrue(wash.contains("clean == \"IR\""))
+        assertTrue(wash.contains("Bitmap.createBitmap(1050, 600"))
+        assertTrue(wash.contains("R.drawable.ic_flag_lion_sun"))
+        assertFalse(main.contains("Countries.flagOf(exitCountrySnapshot)"))
+        assertFalse(main.contains("selected.flag"))
+        assertFalse(main.contains("country.flag"))
+        // WARP explanation ends at preferred-protocol
+        // fallback in English and every translation.
+        assertFalse(main.contains("remains the default elsewhere"))
+        assertFalse(l10n.contains("remains the default elsewhere"))
+        assertFalse(l10n.contains("در جاهای دیگر پیش‌فرض می‌ماند"))
+        assertFalse(l10n.contains("其他地方仍默认"))
+        assertFalse(l10n.contains("В остальных местах по умолчанию"))
+        assertTrue(l10n.contains("approximate location, so the exit country"))
+        assertFalse(l10n.contains("whatever WARP assigns"))
+    }
+
+    @Test
+    fun pingStandsInOwnClickableChipAndMeasuresOnTap() {
+        val main = source("MainActivity.kt")
+        val engine = source("engine/Engine.kt")
+        val l10n = source("L10n.kt")
+        // Own chip at the logical end of line 2, clickable
+        // with the main haptic, measuring through Engine.
+        assertTrue(main.contains("private lateinit var pingChip: TextView"))
+        assertTrue(main.contains("Engine.manualPing { delay ->"))
+        assertTrue(main.contains("private fun renderPingChip()"))
+        // Line 2 is the IP alone; the latency never rides
+        // its text again.
+        assertFalse(main.contains("\"\$exitIp \u00b7 \$pingShown ms\""))
+        assertFalse(main.contains("\"\$pingSnapshot ms\""))
+        // Manual ping rides the watcher measure road, one
+        // at a time, connected only, silence condemns
+        // nobody.
+        assertTrue(engine.contains("fun manualPing(onDone: (Long) -> Unit): Boolean"))
+        assertTrue(engine.contains("CoreManager.measureServingDelay()"))
+        assertTrue(engine.contains("manual ping result dropped, ground moved during measure"))
+        // Chip and WARP narration strings stand in every
+        // language table (parity itself is L10nAuditTest).
+        for (key in listOf(
+            "\"Ping\"", "\"Measuring\u2026\"", "\"No reply\"",
+            "\"WARP connected\"", "\"WARP exit proven\"",
+            "\"Switching to WARP\"", "\"Already on WARP, staying\"",
+        )) {
+            assertTrue(key, l10n.split(key).size - 1 >= 3)
+        }
+    }
+
+    @Test
+    fun entryProtocolIpPortIsOneListedRectangleNotSubtitle() {
+        val main = source("MainActivity.kt")
+        // Device screenshot 2026-12-28: the actual entry
+        // protocol, IP and port stood as a plain subtitle
+        // under the Session steps title. It is the first
+        // rectangle in the same list as the steps, styled
+        // as a step row with the entry icon chip, and the
+        // whole rectangle hides while no entry stands.
+        assertTrue(main.contains("private fun buildHistoryEntryRow(text: TextView): View"))
+        assertTrue(main.contains("val entryRow = buildHistoryEntryRow(entryText)"))
+        assertTrue(main.contains("addView(entryRow)"))
+        assertTrue(main.contains("stepIcon(StepKind.ENTRY)"))
+        assertTrue(main.contains("renderHistoryEntryLine(entryRow, entryText)"))
+        assertFalse(main.contains("historyEntryView"))
+        assertFalse(main.contains("entry line under the Session steps title"))
     }
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 the WayOut project
+// Copyright (C) 2026 the SilanVPN project
 package app.wayout
 
 import java.io.File
@@ -150,6 +150,55 @@ class EngineAuditTest {
         assertTrue(
             engine.contains(
                 "stale list recovery on built-in seed, refresh in background",
+            ),
+        )
+    }
+
+    @Test
+    fun warpOnlyForcedFamilyAndWireGuardEscapeStand() {
+        val supervisor = source("AetherSupervisor.kt")
+        assertTrue(supervisor.contains("WG(\"wg\")"))
+        assertTrue(supervisor.contains("\"--protocol\", \"wg\""))
+        assertTrue(supervisor.contains("\"--scan\", \"ironclad\""))
+        assertTrue(supervisor.contains("preferredCarrier: Carrier? = null"))
+        assertTrue(supervisor.contains("fun entryStatus(): EntryStatus?"))
+        val engine = source("Engine.kt")
+        assertTrue(engine.contains("const val WARP_CODE: String = \"WARP\""))
+        assertTrue(engine.contains("fun entryStatusText(): String?"))
+        val core = source("CoreManager.kt")
+        assertTrue(core.contains("internal fun startServingWarpOnly("))
+    }
+
+    @Test
+    fun savedExactSelectionIsStandingNotConsumed() {
+        val engine = source("Engine.kt")
+        val saved = source("SavedExits.kt")
+        // Proof keeps a Saved exact row, consumes only the
+        // one-shot single and contained roads.
+        assertTrue(engine.contains("SavedExits.exactPickAfterProof("))
+        assertTrue(saved.contains("selectedPoolCode != \"SAVED\""))
+        assertTrue(saved.contains("root.put(\"exactPick\", exactPickRaw ?: \"\")"))
+        assertTrue(saved.contains("val pickStored = optText(root, \"exactPick\")"))
+        // Already serving still records the selection first.
+        val pick = engine.substringAfter("fun pickSavedExact")
+            .substringBefore("fun checkCleannessNow")
+        assertTrue(
+            pick.indexOf("SavedExits.setExactPick(context, raw)") <
+                pick.indexOf("Already on this saved exit"),
+        )
+        assertTrue(pick.contains("SavedExits.isStarred(context, raw)"))
+        // Pool header choice clears the exact pick; removal
+        // of the exact config clears to Automatic, never to
+        // a random whole-Saved-pool pick.
+        assertTrue(engine.contains("exact saved pick cleared by pool choice"))
+        assertTrue(
+            engine.contains(
+                "exact saved selection removed, selection cleared to automatic",
+            ),
+        )
+        assertTrue(
+            engine.contains(
+                "exact saved selection gone at connect, cleared to automatic",
             ),
         )
     }

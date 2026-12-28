@@ -8,3 +8,6 @@ app/src/main/assets/mixed_seed.txt
 local.properties
 *.keystore
 .kotlin/
+app/src/main/assets/flags/
+app/src/main/res/font/*.ttf
+app/src/main/res/drawable-nodpi/splash_logo.png
