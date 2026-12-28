@@ -53,7 +53,7 @@ fun writeIfChanged(target: File, bytes: ByteArray) {
 // and scripts/verify-apk.sh read this base, so it is the one
 // number a version bump edits, past both offsets of the last
 // release.
-val baseVersionCode = 38
+val baseVersionCode = 41
 
 android {
     namespace = "app.wayout"
@@ -76,7 +76,7 @@ android {
         minSdk = 29
         targetSdk = 35
         versionCode = baseVersionCode
-        versionName = "0.9.21.2-beta"
+        versionName = "0.9.21.3-beta"
         // Log header truth: exact build and core versions,
         // read from the one pins file and the CI commit, so
         // an exported log names its build without guessing.
@@ -429,7 +429,7 @@ run {
     val bytes = Base64.getMimeDecoder().decode(encoded)
     val sha256 = MessageDigest.getInstance("SHA-256").digest(bytes)
         .joinToString("") { "%02x".format(it) }
-    check(sha256 == "155d8d2cdc9c9b1386402622f9b9a4d334e66a191677376374149dc05ea08e76") {
+    check(sha256 == "c57f6483023faa8aff98326b026aa76146cbdea6a57ed06cca2ecb64482e81de") {
         "splash_logo.png decoded from base64 chunks has sha256 $sha256"
     }
     writeIfChanged(nodpi.file("splash_logo.png").asFile, bytes)
